@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { Reveal } from "@/components/Reveal";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { Code2, Cpu, Server, Database, Users, Briefcase, ArrowUpRight } from "lucide-react";
@@ -15,6 +15,8 @@ interface Competence {
       name: string;
       url: string;
       slug: string;
+      /** Lien interne direct, sinon /project/:slug. */
+      to?: string;
     };
     details: string;
   }[];
@@ -24,7 +26,7 @@ const competences: Competence[] = [
   {
     icon: Code2,
     title: "Réaliser",
-    color: "from-blue-500 to-cyan-500",
+    color: "bg-pilot",
     levels: [
       {
         niveau: "Niveau 2",
@@ -53,7 +55,7 @@ const competences: Competence[] = [
   {
     icon: Cpu,
     title: "Optimiser",
-    color: "from-purple-500 to-pink-500",
+    color: "bg-product",
     levels: [
       {
         niveau: "Niveau 2",
@@ -82,7 +84,7 @@ const competences: Competence[] = [
   {
     icon: Server,
     title: "Administrer",
-    color: "from-orange-500 to-amber-500",
+    color: "bg-dev",
     levels: [
       {
         niveau: "Niveau 2",
@@ -100,7 +102,7 @@ const competences: Competence[] = [
   {
     icon: Database,
     title: "Gérer",
-    color: "from-green-500 to-emerald-500",
+    color: "bg-pilot",
     levels: [
       {
         niveau: "Niveau 2",
@@ -119,7 +121,7 @@ const competences: Competence[] = [
   {
     icon: Briefcase,
     title: "Conduire",
-    color: "from-red-500 to-rose-500",
+    color: "bg-product",
     levels: [
       {
         niveau: "Niveau 2",
@@ -137,15 +139,16 @@ const competences: Competence[] = [
   {
     icon: Users,
     title: "Collaborer",
-    color: "from-indigo-500 to-violet-500",
+    color: "bg-dev",
     levels: [
       {
         niveau: "Niveau 2",
         description: "Situer son rôle et ses missions au sein d'une équipe informatique",
         projet: {
-          name: "Leonn - Gestion de Prêts",
-          url: "https://github.com/BakaAsta/leonn",
-          slug: "leonn",
+          name: "Stage ECIR - Application de gestion des prêts",
+          url: "/experience/ecir",
+          slug: "outil-prets-materiel",
+          to: "/realisation/outil-prets-materiel",
         },
         details:
           "J'ai travaillé en collaboration avec une équipe en utilisant Microsoft Teams et Planner. J'ai appris à répartir les responsabilités et à assurer un suivi efficace du projet.",
@@ -169,51 +172,40 @@ const Apprentissage = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="pt-32 pb-24">
+      <main id="main" tabIndex={-1} className="pt-32 pb-24 outline-none">
         <div className="section-container">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
+          <Reveal
             className="text-center mb-16"
           >
             <span className="text-sm font-medium text-primary uppercase tracking-wider">
-              Portfolio d'apprentissage
+              BUT Informatique (2022 — 2025)
             </span>
-            <h1 className="text-4xl sm:text-5xl font-bold mt-2 mb-4">Mes Compétences</h1>
+            <h1 className="text-4xl sm:text-5xl mt-2 mb-4">Compétences du BUT</h1>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Ce portfolio met en relation les compétences acquises avec les projets réalisés
-              tout au long de mon parcours.
+              Portfolio de compétences du BUT Informatique, formation terminée en 2025 : chaque
+              compétence est reliée aux projets réalisés.
             </p>
-          </motion.div>
+          </Reveal>
 
           <div className="space-y-12">
-            {competences.map((competence, index) => (
-              <motion.div
+            {competences.map((competence) => (
+              <Reveal
                 key={competence.title}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                viewport={{ once: true }}
-                className="glass-card rounded-2xl p-6 sm:p-8"
+                className="card-soft p-6 sm:p-8"
               >
                 <div className="flex items-center gap-4 mb-6">
                   <div
-                    className={`w-14 h-14 rounded-xl bg-gradient-to-br ${competence.color} flex items-center justify-center shadow-lg`}
+                    className={`w-14 h-14 rounded-2xl ${competence.color} flex items-center justify-center shadow-md`}
                   >
-                    <competence.icon className="w-7 h-7 text-white" />
+                    <competence.icon className="w-7 h-7 text-white dark:text-navy" aria-hidden="true" />
                   </div>
                   <h2 className="text-2xl font-bold">{competence.title}</h2>
                 </div>
 
                 <div className="space-y-6">
                   {competence.levels.map((level, levelIndex) => (
-                    <motion.div
-                      key={levelIndex}
-                      initial={{ opacity: 0, x: -20 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      transition={{ duration: 0.4, delay: levelIndex * 0.1 }}
-                      viewport={{ once: true }}
+                    <Reveal
+                      key={level.projet.slug + levelIndex}
                       className="apprentissage-item group"
                     >
                       <div className="apprentissage-dot" />
@@ -227,7 +219,7 @@ const Apprentissage = () => {
                       <h3 className="text-lg font-semibold mb-2">{level.description}</h3>
                       
                       <Link
-                        to={`/project/${level.projet.slug}`}
+                        to={level.projet.to ?? `/project/${level.projet.slug}`}
                         className="inline-flex items-center gap-2 text-primary hover:underline mb-3 group"
                       >
                         <span className="font-medium">{level.projet.name}</span>
@@ -237,10 +229,10 @@ const Apprentissage = () => {
                       <p className="text-muted-foreground text-sm leading-relaxed">
                         {level.details}
                       </p>
-                    </motion.div>
+                    </Reveal>
                   ))}
                 </div>
-              </motion.div>
+              </Reveal>
             ))}
           </div>
         </div>

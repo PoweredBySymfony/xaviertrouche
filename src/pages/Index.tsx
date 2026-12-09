@@ -2,8 +2,9 @@ import { Header } from "@/components/Header";
 import { HeroSection } from "@/components/HeroSection";
 import { AboutSection } from "@/components/AboutSection";
 import { SkillsSection } from "@/components/SkillsSection";
-import { TimelineSection } from "@/components/TimelineSection";
-import { InterestsSection } from "@/components/InterestsSection";
+import { CaseStudiesSection } from "@/components/CaseStudiesSection";
+import { ProjectsSection } from "@/components/ProjectsSection";
+import { EducationSection } from "@/components/EducationSection";
 import { ContactSection } from "@/components/ContactSection";
 import { Footer } from "@/components/Footer";
 
@@ -11,12 +12,13 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main>
+      <main id="main" tabIndex={-1} className="outline-none">
         <HeroSection />
         <AboutSection />
         <SkillsSection />
-        <TimelineSection />
-        <InterestsSection />
+        <CaseStudiesSection />
+        <ProjectsSection />
+        <EducationSection />
         <ContactSection />
       </main>
       <Footer />

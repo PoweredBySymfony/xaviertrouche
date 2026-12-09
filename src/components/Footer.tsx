@@ -1,25 +1,71 @@
-import { Heart } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Download } from "lucide-react";
+import { profile } from "@/data/profile";
+import { navItems, socialLinks } from "@/data/navigation";
 
 export const Footer = () => {
-  const currentYear = new Date().getFullYear();
-  
+  const year = new Date().getFullYear();
+
   return (
-    <footer className="py-8 border-t border-border">
-      <div className="section-container">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground font-bold text-sm">
+    <footer className="bg-navy text-navy-foreground">
+      <div className="section-container py-12 grid gap-10 md:grid-cols-[1.2fr_1fr_1fr]">
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center font-display font-bold">
               XT
-            </div>
-            <span className="text-sm text-muted-foreground">
-              Xavier Trouche
             </span>
+            <div>
+              <p className="font-display font-semibold">{profile.name}</p>
+              <p className="text-sm text-navy-foreground/75">{profile.title}</p>
+            </div>
           </div>
-          
-          <p className="text-sm text-muted-foreground flex items-center gap-1">
-            © {currentYear} • Fait avec <Heart className="w-4 h-4 text-primary" /> à Marseille
-          </p>
+          <p className="mt-4 text-sm text-navy-foreground/75">{profile.availability}</p>
         </div>
+
+        <nav aria-label="Navigation de pied de page">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan">Navigation</h2>
+          <ul className="mt-4 grid grid-cols-2 gap-2 text-sm">
+            {navItems.map((item) => (
+              <li key={item.to}>
+                <Link to={item.to} className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">
+                  {item.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan">Me retrouver</h2>
+          <ul className="mt-4 space-y-2 text-sm">
+            {socialLinks.map((link) => (
+              <li key={link.label}>
+                <a
+                  href={link.href}
+                  target={link.href.startsWith("http") ? "_blank" : undefined}
+                  rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
+                  className="inline-flex items-center gap-2 text-navy-foreground/85 hover:text-white hover:underline underline-offset-4"
+                >
+                  <link.icon className="w-4 h-4" aria-hidden="true" />
+                  {link.label}
+                </a>
+              </li>
+            ))}
+            <li>
+              <a
+                href={profile.cvUrl}
+                download
+                className="inline-flex items-center gap-2 text-navy-foreground/85 hover:text-white hover:underline underline-offset-4"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                CV chef de projet IT (PDF)
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div className="border-t border-white/10">
+        <p className="section-container py-5 text-xs text-navy-foreground/70">© {year} {profile.name}</p>
       </div>
     </footer>
   );

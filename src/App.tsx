@@ -10,6 +10,7 @@ import Apprentissage from "./pages/Apprentissage";
 import NotFound from "./pages/NotFound";
 import ProjectPage from "./pages/ProjectPage";
 import ExperiencePage from "./pages/ExperiencePage";
+import RealisationPage from "./pages/RealisationPage";
 import ScrollToTop from "./components/ScrollToTop";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ const App = () => (
           <Route path="/apprentissage" element={<Apprentissage />} />
           <Route path="/project/:slug" element={<ProjectPage />} />
           <Route path="/experience/:slug" element={<ExperiencePage />} />
+          <Route path="/realisation/:slug" element={<RealisationPage />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

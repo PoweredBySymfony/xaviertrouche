@@ -1,84 +1,82 @@
-import { motion } from "framer-motion";
-import { Gamepad2, Target, Lightbulb, Heart } from "lucide-react";
+import { ClipboardList, CodeXml, GraduationCap, Server } from "lucide-react";
+import { Reveal } from "./Reveal";
 
-const qualities = [
-  { icon: Target, text: "Flexible et orienté résultats" },
-  { icon: Heart, text: "Esprit d'équipe" },
-  { icon: Lightbulb, text: "Envie d'apprendre et créatif" },
-  { icon: Gamepad2, text: "Ouvert d'esprit et attentif" },
+const steps = [
+  {
+    icon: CodeXml,
+    period: "2022 — 2025",
+    title: "Développement",
+    text: "BUT Informatique et alternance développeur : applications web, API, bases de données.",
+    tone: "bg-dev-soft text-dev",
+  },
+  {
+    icon: Server,
+    period: "Avril — juillet 2024",
+    title: "DevOps",
+    text: "Stage DevOps : application de gestion du matériel de prêt, services conteneurisés.",
+    tone: "bg-dev-soft text-dev",
+  },
+  {
+    icon: ClipboardList,
+    period: "Depuis septembre 2025",
+    title: "Pilotage de projet",
+    text: "Apprenti chef de projet IT : audit du SI, coordination multi-acteurs, déploiements.",
+    tone: "bg-pilot-soft text-pilot",
+  },
+  {
+    icon: GraduationCap,
+    period: "Depuis 2025 — en cours",
+    title: "Cycle ingénierie",
+    text: "Institut G4 : management de projet SI, titre RNCP niveau 7 en préparation.",
+    tone: "bg-product-soft text-product",
+  },
 ];
 
 export const AboutSection = () => {
   return (
-    <section className="py-24 relative overflow-hidden">
-      {/* Background decorations */}
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-1/4 -right-32 w-96 h-96 bg-primary/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 -left-32 w-96 h-96 bg-accent/5 rounded-full blur-3xl" />
-      </div>
+    <section id="about" aria-labelledby="about-title" className="py-24 scroll-mt-24">
+      <div className="section-container grid lg:grid-cols-2 gap-12 items-start">
+        <Reveal>
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan" aria-hidden="true" />
+            À propos
+          </span>
+          <h2 id="about-title" className="text-3xl sm:text-4xl mt-4 mb-6">
+            Du code au pilotage de projet
+          </h2>
+          <div className="space-y-4 text-muted-foreground text-lg leading-relaxed">
+            <p>
+              J'ai commencé par le développement : applications web, API, tableaux de bord, en
+              entreprise comme en formation.
+            </p>
+            <p>
+              Sur ces projets, j'ai vu ce qui fait la différence : un besoin bien compris, des
+              priorités claires, des parties prenantes alignées. J'ai donc choisi le management de
+              projet SI.
+            </p>
+            <p>
+              Depuis septembre 2025, je suis apprenti chef de projet IT au service informatique de
+              l'ECIR, à Mallemort, et je suis le cycle ingénierie de l'Institut G4 à Marseille.
+            </p>
+            <p className="text-foreground font-medium">
+              Je recherche un CDI à partir de septembre 2027 : chef de projet IT en priorité,
+              Product Owner, PMO ou développeur full stack.
+            </p>
+          </div>
+        </Reveal>
 
-      <div className="section-container relative">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
-          {/* Left: Text content */}
-          <motion.div
-            initial={{ opacity: 0, x: -30 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6 }}
-            viewport={{ once: true }}
-          >
-            <span className="text-sm font-medium text-primary uppercase tracking-wider">
-              À propos
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold mt-2 mb-6">
-              Passionné par la création numérique
-            </h2>
-            
-            <div className="space-y-4 text-muted-foreground leading-relaxed">
-              <p>
-                Étudiant en 3ème année de BUT Informatique, je suis passionné par le domaine des 
-                jeux vidéo depuis mon plus jeune âge – un secteur où se rencontrent créativité et 
-                innovation technologique.
-              </p>
-              <p>
-                Ce qui me fascine particulièrement, c'est la manière dont les jeux vidéo peuvent 
-                transmettre des émotions profondes à travers des graphismes immersifs, des 
-                scénarios captivants et une interactivité enrichissante.
-              </p>
-              <p>
-                Mon ambition est de concevoir des projets qui marquent les joueurs, en mêlant 
-                une esthétique soignée et des récits percutants. Je vise un Master spécialisé 
-                comme le <span className="text-foreground font-medium">Master Jeux Vidéo du CNAM-ENJMIN</span> ou 
-                le <span className="text-foreground font-medium">Master Imagine à Montpellier</span>.
-              </p>
-            </div>
-          </motion.div>
-
-          {/* Right: Qualities grid */}
-          <motion.div
-            initial={{ opacity: 0, x: 30 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            viewport={{ once: true }}
-          >
-            <div className="grid grid-cols-2 gap-4">
-              {qualities.map((quality, index) => (
-                <motion.div
-                  key={quality.text}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: 0.3 + index * 0.1 }}
-                  viewport={{ once: true }}
-                  className="skill-card rounded-2xl p-6 text-center"
-                >
-                  <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-primary/10 to-accent/10 flex items-center justify-center mb-4">
-                    <quality.icon className="w-6 h-6 text-primary" />
-                  </div>
-                  <p className="text-sm font-medium text-foreground">{quality.text}</p>
-                </motion.div>
-              ))}
-            </div>
-          </motion.div>
-        </div>
+        <ol className="grid sm:grid-cols-2 gap-4" aria-label="Étapes du parcours">
+          {steps.map((step, i) => (
+            <Reveal as="li" key={step.title} delay={i * 80} className="card-soft card-hover p-6">
+              <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${step.tone}`}>
+                <step.icon className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <p className="mt-4 text-xs font-semibold text-primary">{step.period}</p>
+              <h3 className="text-lg mt-1">{step.title}</h3>
+              <p className="text-sm text-muted-foreground mt-2">{step.text}</p>
+            </Reveal>
+          ))}
+        </ol>
       </div>
     </section>
   );

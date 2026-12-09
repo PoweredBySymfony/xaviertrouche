@@ -1,132 +1,149 @@
-export interface ExperienceImage {
+// Études de cas : réalisations en entreprise et en formation.
+// Règles : aucun chiffre non confirmé, aucun nom d'outil interne.
+
+export interface CaseStudyImage {
   src: string;
   alt: string;
 }
 
-export interface ExperienceProjectDetail {
-  title: string;
-  context: string;
-  challenges?: string[];
-  solutions?: string[];
-  methods: string[];
-  results: string[];
-  technologies: string[];
-  skills: Record<string, string[]>;
-  githubUrl?: string;
-  images: ExperienceImage[];
-}
+import type { Family } from "@/lib/families";
 
-export interface ExperienceDetail {
+export interface CaseStudy {
   slug: string;
-  title: string;
-  company: string;
-  duration: string;
-  overview: string;
-  companyDescription: string;
-  serviceDescription: string;
-  project: ExperienceProjectDetail;
+  family: Family;
+  kind: "work" | "training";
+  label: string;
+  organization: string;
+  role: string;
+  period: string;
+  summary: string;
+  context: string;
+  myRole: string;
+  actions: string[];
+  deliverables: string[];
+  results?: string[];
+  tools?: string[];
+  note?: string;
+  images?: CaseStudyImage[];
 }
 
-export const experienceDetails = {
-  ecir: {
-    slug: "ecir",
-    title: "Mon stage chez ECIR",
-    company: "ECIR",
-    duration: "Avril - Juillet 2024 (12 semaines)",
-    overview:
-      "Stage realise au sein du service informatique pour moderniser la gestion du materiel et des incidents.",
-    companyDescription:
-      "L'ECIR (Ecole de la construction des infrastructures et des reseaux) a ete fondee en 1972 par Emile Pico. L'institution formatrice des metiers du secteur des travaux publics a evolue en personnel et en equipements.\n\nAujourd'hui, l'ECIR s'organise autour de deux poles : ECIR Apprentissage (CFA en alternance) et ECIR Formations (centre de formation continue, dont le CACES). L'ECIR compte 73 salaries et s'appuie sur des vacataires pour offrir une formation de qualite. Ses revenus proviennent principalement des formations, ainsi que des services de cantine et d'hebergement sur place.",
-    serviceDescription:
-      "Integre au service informatique sous la supervision de Gilles Gout, responsable du site internet et de la communication, j'ai collabore avec une equipe de trois membres : Gilles Gout, Xavier Bonnabel et Guillaume Carrio. Ensemble, nous assurons le bon fonctionnement et l'innovation des systemes informatiques de l'entreprise.\n\nCette equipe existe grace a la vision numerique ambitieuse de Jean-Francois Chabaud, directeur de l'ECIR, qui met un fort accent sur les progres technologiques depuis sept ans.",
-    project: {
-      title: "Presentation de Leonn",
-      context:
-        "Le projet vise a resoudre des problemes de gestion du materiel et des incidents techniques en mettant en place un systeme global et centralise.",
-      challenges: [
-        "Absence de visibilite en temps reel sur l'inventaire de pret de materiel.",
-        "Organisation du stockage insuffisante entrainant pertes et accumulation d'objets.",
-        "Manque d'un systeme formel pour gerer les tickets d'incidents techniques."
-      ],
-      solutions: [
-        "Ameliorer la gestion des prets de materiel.",
-        "Optimiser le traitement des incidents techniques.",
-        "Gerer de maniere proactive le materiel informatique."
-      ],
-      methods: [
-        "Analyse des besoins avec les utilisateurs finaux.",
-        "Definition d'un systeme global pour les prets, le stockage et les incidents.",
-        "Iterations courtes pour ajuster l'interface et les rapports."
-      ],
-      results: [
-        "Meilleure visibilite sur l'inventaire et les mouvements de materiel.",
-        "Processus de traitement des incidents plus clair et trace.",
-        "Suivi plus fiable du parc informatique."
-      ],
-      technologies: [
-        "Symfony 6.4",
-        "PHP 8.2",
-        "React",
-        "API Platform",
-        "Tailwind CSS",
-        "Docker"
-      ],
-      skills: {
-        "C1 : Developpement d'application": [
-          "Construction d'une application full-stack.",
-          "Integration d'API et gestion des roles."
-        ],
-        "C4 : Gerer des donnees": ["Modelisation des entites et suivi d'inventaire."]
-      },
-      githubUrl: "https://github.com/BakaAsta/leonn",
-      images: [
-        { src: "/img/team/ecir.jpg", alt: "Souvenir ECIR 1" },
-        { src: "/img/team/ecir2.jpg", alt: "Souvenir ECIR 2" },
-        { src: "/img/team/ecir3.jpg", alt: "Souvenir ECIR 3" }
-      ]
-    }
+export const caseStudies: CaseStudy[] = [
+  {
+    slug: "ecir-apprentissage",
+    family: "pilot",
+    kind: "work",
+    label: "Apprentissage",
+    organization: "ECIR, Mallemort — service informatique",
+    role: "Apprenti chef de projet IT",
+    period: "Depuis septembre 2025",
+    summary:
+      "Audit du SI, coordination multi-acteurs, déploiements et applications internes.",
+    context:
+      "Centre de formation aux métiers des travaux publics. Le service informatique fait évoluer le système d'information et les outils internes utilisés par les équipes.",
+    myRole:
+      "Apprenti chef de projet IT, en contrat du 1er septembre 2025 au 31 août 2027. Je recueille les besoins, je priorise et je suis l'avancement jusqu'à la livraison.",
+    actions: [
+      "Audit interne du SI : entretiens à tous les niveaux, synthèse et recommandations présentées à la présidence.",
+      "Suivi du plan d'action issu de l'audit avec le responsable performance.",
+      "Coordination du premier équipement informatique des apprentis avec un partenaire externe : besoins, commandes, livraisons, distribution et incidents.",
+      "Recueil des besoins d'une direction pour ses indicateurs, traduits en périmètres fonctionnels priorisés.",
+      "Conception et développement d'applications internes, pilotées par les retours terrain en tickets et jalons GitLab.",
+      "Mise en place d'une chaîne de contrôle et de livraison automatisée, et accompagnement des collègues dans son adoption.",
+    ],
+    deliverables: [
+      "Synthèse d'audit, recommandations et plan d'action.",
+      "Premier équipement informatique des apprentis : commandes, livraisons et distribution coordonnées.",
+      "Applications internes : certificats d'authentification réseau, gestion des prêts et du parc.",
+      "Tableau de bord d'indicateurs pour une direction.",
+      "Chaîne de contrôle et de livraison automatisée : tests, sécurité, recette.",
+      "Portail Wi-Fi public.",
+    ],
+    tools: ["GitLab", "CI/CD"],
   },
-  nocika: {
+  {
     slug: "nocika",
-    title: "Mon alternance chez Nocika",
-    company: "Nocika",
-    duration: "2024 - Present",
-    overview:
-      "Alternance axee sur l'amelioration des sites e-commerce et l'outillage interne.",
-    companyDescription:
-      "Nocika est un groupe importateur, distributeur et fabricant d'articles de sports et loisirs nautiques pour particuliers et professionnels. Fondee en 1998, l'entreprise est basee a Salon-de-Provence et dispose de 7 000 m2 de locaux. Elle exploite 9 sites internet dedies a la vente d'articles de sports et de loisirs nautiques, et compte plus de 60 collaborateurs.\n\nLes principales sources de revenus de Nocika proviennent de la vente en ligne d'articles de sports nautiques via ses plateformes, ainsi que de la distribution de ces produits aux professionnels du secteur.",
-    serviceDescription:
-      "Integre au service informatique de Nocika, j'ai collabore avec une equipe dediee a la maintenance et au developpement des sites e-commerce de l'entreprise. Le service informatique assure le bon fonctionnement, la securite et l'evolution des plateformes en ligne pour repondre aux besoins des clients et des equipes internes.",
-    project: {
-      title: "Presentation du projet",
-      context:
-        "Lors de mon alternance, j'ai contribue a plusieurs initiatives visant a ameliorer les sites e-commerce. Parmi mes realisations figurent la refonte d'un menu pour simplifier la navigation, la creation d'un script PHP pour automatiser certaines taches et la gestion d'inventaire pour optimiser les processus internes.\n\nActuellement, je travaille sur un systeme avance de gestion et d'execution de requetes SQL pour centraliser et parametrer les requetes, renforcer la securite et simplifier leur utilisation par des profils non techniques.",
-      methods: [
-        "Refonte d'un menu pour simplifier la navigation.",
-        "Creation d'un script PHP pour automatiser des taches recurrentes.",
-        "Optimisation des flux d'inventaire et de suivi des stocks.",
-        "Conception d'un systeme de requetes SQL parametrables."
-      ],
-      results: [
-        "Navigation plus claire pour les utilisateurs.",
-        "Gains de temps grace a l'automatisation.",
-        "Visibilite accrue sur les donnees et les process internes.",
-        "Meilleure exploitation et securisation des requetes SQL."
-      ],
-      technologies: ["PHP", "SQL", "JavaScript"],
-      skills: {
-        "C1 : Developpement d'application": [
-          "Amelioration de l'experience utilisateur sur les sites e-commerce.",
-          "Automatisation de processus internes."
-        ],
-        "C4 : Gerer des donnees": [
-          "Centralisation et parametrage des requetes SQL.",
-          "Securisation des acces aux donnees."
-        ]
-      },
-      images: [{ src: "/img/team/nocika.jpg", alt: "Nocika" }]
-    }
-  }
-} satisfies Record<string, ExperienceDetail>;
+    family: "dev",
+    kind: "work",
+    label: "Alternance",
+    organization: "Nocika, Salon-de-Provence",
+    role: "Développeur en alternance",
+    period: "Septembre 2024 — août 2025",
+    summary:
+      "PIM produit comme source de vérité unique et refonte d'un outil de tableaux de bord.",
+    context:
+      "Entreprise de distribution d'articles de sports et loisirs nautiques, avec plusieurs canaux de vente en ligne. Les fiches produits étaient gérées par plusieurs services.",
+    myRole:
+      "Développeur en alternance au service informatique.",
+    actions: [
+      "Centralisation des fiches produits des services commercial et marketing dans un PIM.",
+      "Propagation des données produits par API vers PrestaShop, WordPress et les outils commerciaux et marketing.",
+      "Refonte interne d'un outil de tableaux de bord : gestion des droits et requêtes SQL personnalisées.",
+    ],
+    deliverables: [
+      "PIM produit, source de vérité unique des fiches.",
+      "Connecteurs API vers les canaux de vente et les outils métier.",
+      "Outil de tableaux de bord avec gestion des droits.",
+    ],
+    tools: ["PHP", "API", "SQL", "PrestaShop", "WordPress"],
+    images: [{ src: "/img/team/nocika.jpg", alt: "Nocika" }],
+  },
+  {
+    slug: "ecir",
+    family: "dev",
+    kind: "work",
+    label: "Stage",
+    organization: "ECIR, Mallemort",
+    role: "Stage DevOps",
+    period: "Avril — juillet 2024",
+    summary: "Application de gestion du matériel de prêt, de l'analyse du besoin à la livraison.",
+    context:
+      "Le service informatique manquait de visibilité sur le matériel prêté aux employés : inventaire, statuts et disponibilité.",
+    myRole:
+      "Stagiaire DevOps au sein du service informatique. J'ai participé à la conception et au développement de l'application avec l'équipe.",
+    actions: [
+      "Analyse des besoins avec les utilisateurs finaux.",
+      "Conception d'une application full stack : inventaire, statuts de prêt, rôles.",
+      "Itérations courtes pour ajuster l'interface avec les utilisateurs.",
+      "Conteneurisation des services.",
+    ],
+    deliverables: [
+      "Participation à l'application de gestion du matériel de prêt : inventaire, statut des équipements et visibilité des prêts sur l'intranet.",
+    ],
+    tools: ["Symfony", "PHP", "API Platform", "React", "Docker"],
+    images: [
+      { src: "/img/team/ecir.jpg", alt: "Stage à l'ECIR, photo 1" },
+      { src: "/img/team/ecir2.jpg", alt: "Stage à l'ECIR, photo 2" },
+      { src: "/img/team/ecir3.jpg", alt: "Stage à l'ECIR, photo 3" },
+    ],
+  },
+  {
+    slug: "simgame-g4",
+    family: "product",
+    kind: "training",
+    label: "Simulation de formation",
+    organization: "Institut G4, Marseille — projet SimGame Clean My Calanques",
+    role: "Rôle de PMO (simulation)",
+    period: "Depuis 2025 — en cours",
+    summary:
+      "Simulation pédagogique de projet SI : planning, comités, comptes rendus et suivi budgétaire CPI/SPI.",
+    context:
+      "Projet SimGame du cycle ingénierie : une simulation de projet SI menée en équipe, dans un cadre de formation.",
+    myRole:
+      "Dans cette simulation, je tiens le rôle de PMO. Ce n'est pas un poste en entreprise.",
+    actions: [
+      "Construction et suivi du planning sous Microsoft Project.",
+      "Animation des comités.",
+      "Rédaction des comptes rendus.",
+      "Suivi budgétaire par les indicateurs CPI et SPI.",
+      "Gestion de la charge.",
+    ],
+    deliverables: ["Planning.", "Comptes rendus de comités.", "Tableaux de suivi budgétaire CPI/SPI."],
+    tools: ["Microsoft Project"],
+    note: "Simulation réalisée dans le cadre de la formation, et non une expérience en entreprise.",
+  },
+];
 
-export const experiences = Object.values(experienceDetails);
+export const caseStudyBySlug = Object.fromEntries(caseStudies.map((c) => [c.slug, c])) as Record<
+  string,
+  CaseStudy
+>;

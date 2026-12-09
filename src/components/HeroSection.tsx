@@ -1,123 +1,117 @@
-import { motion } from "framer-motion";
-import { ArrowDown, Download, Sparkles } from "lucide-react";
-import { Button } from "./ui/button";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowDown, BadgeCheck, ClipboardList, CodeXml, Download, FolderKanban, Mail, SquareKanban } from "lucide-react";
+import { profile } from "@/data/profile";
+
+const ProfilePhoto = () => {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div className="relative mx-auto w-64 h-64 sm:w-80 sm:h-80">
+      {/* Fond coloré doux, formes arrondies */}
+      <div className="absolute inset-0 rounded-[3rem] rotate-6 bg-gradient-to-br from-cyan/40 to-primary/30" aria-hidden="true" />
+      <div className="absolute -inset-3 rounded-[3.5rem] -rotate-3 bg-primary/10" aria-hidden="true" />
+      <div className="relative w-full h-full rounded-[3rem] overflow-hidden border-[6px] border-card shadow-xl bg-pilot-soft">
+        {failed ? (
+          <div className="w-full h-full bg-navy flex items-center justify-center text-navy-foreground text-6xl font-display font-bold">
+            XT
+          </div>
+        ) : (
+          <img
+            src={profile.photoUrl}
+            alt="Portrait souriant de Xavier Trouche"
+            width={400}
+            height={400}
+            className="w-full h-full object-cover"
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+      {/* Pastilles des trois familles d'expertise */}
+      <span className="absolute -left-4 top-8 w-12 h-12 rounded-2xl bg-pilot text-white flex items-center justify-center shadow-lg animate-float" aria-hidden="true">
+        <ClipboardList className="w-6 h-6" />
+      </span>
+      <span className="absolute -right-3 top-1/2 w-12 h-12 rounded-2xl bg-product text-white flex items-center justify-center shadow-lg animate-float [animation-delay:1.2s]" aria-hidden="true">
+        <SquareKanban className="w-6 h-6" />
+      </span>
+      <span className="absolute left-10 -bottom-4 w-12 h-12 rounded-2xl bg-dev text-white dark:text-navy flex items-center justify-center shadow-lg animate-float [animation-delay:2.4s]" aria-hidden="true">
+        <CodeXml className="w-6 h-6" />
+      </span>
+    </div>
+  );
+};
+
+const btn =
+  "inline-flex items-center justify-center gap-2 h-12 px-5 rounded-full text-sm font-semibold transition-all duration-200 active:scale-[0.97]";
 
 export const HeroSection = () => {
   return (
-    <section
-      id="hero"
-      className="relative min-h-screen flex items-center justify-center overflow-hidden"
-    >
-      {/* Background gradient */}
-      <div className="absolute inset-0 bg-gradient-to-b from-secondary/50 via-background to-background" />
-      
-      {/* Decorative elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <motion.div
-          animate={{ y: [0, -20, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-20 left-[15%] w-64 h-64 bg-primary/5 rounded-full blur-3xl"
-        />
-        <motion.div
-          animate={{ y: [0, 20, 0] }}
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-          className="absolute bottom-40 right-[10%] w-80 h-80 bg-accent/5 rounded-full blur-3xl"
-        />
+    <section id="accueil" aria-label="Accueil" className="relative overflow-hidden pt-28 pb-12 lg:pt-40 lg:pb-24">
+      <div className="absolute inset-0 -z-10" aria-hidden="true">
+        <div className="absolute -top-24 -right-24 w-[28rem] h-[28rem] rounded-full bg-cyan/15 blur-3xl" />
+        <div className="absolute top-1/2 -left-32 w-[26rem] h-[26rem] rounded-full bg-primary/10 blur-3xl" />
       </div>
 
-      <div className="section-container relative z-10 text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.2 }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8"
-        >
-          <Sparkles className="w-4 h-4" />
-          Étudiant en BUT Informatique
-        </motion.div>
+      <div className="section-container grid lg:grid-cols-[1.5fr_1fr] gap-12 items-center">
+        <div className="text-center lg:text-left order-2 lg:order-1 animate-fade-up motion-reduce:animate-none">
+          <p className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-card border border-border shadow-sm text-sm font-semibold text-foreground">
+            <BadgeCheck className="w-4 h-4 text-primary" aria-hidden="true" />
+            {profile.availability}
+          </p>
 
-        <motion.h1
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.3 }}
-          className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 tracking-tight"
-        >
-          Bonjour, je suis{" "}
-          <span className="text-gradient">Xavier Trouche</span>
-        </motion.h1>
+          <h1 className="mt-6 text-4xl sm:text-5xl lg:text-6xl text-foreground leading-[1.05]">
+            {profile.name}
+          </h1>
+          <p className="mt-4 text-xl sm:text-2xl font-display font-semibold">
+            <span className="text-primary">{profile.title}</span>
+          </p>
 
-        <motion.p
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.4 }}
-          className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10"
-        >
-          Passionné par les jeux vidéo et le développement, je conçois des applications 
-          qui allient créativité, esthétique soignée et expériences immersives.
-        </motion.p>
+          <p className="mt-6 text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0 leading-relaxed">
+            Je pilote des projets informatiques en comprenant les enjeux techniques, les équipes et
+            les utilisateurs. Issu du développement et du DevOps, je relie le besoin métier à sa
+            réalisation.
+          </p>
 
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.5 }}
-          className="flex flex-col sm:flex-row gap-4 justify-center items-center"
-        >
-          <Button
-            size="lg"
-            className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-primary-foreground px-8 gap-2 shadow-lg"
-            asChild
-          >
-            <a href="/assets/CV_Master.pdf" target="_blank" rel="noopener noreferrer">
-              <Download className="w-4 h-4" />
+          <div className="mt-9 flex flex-col sm:flex-row flex-wrap gap-2.5 justify-center lg:justify-start">
+            <Link
+              to="/#realisations"
+              className={`${btn} bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:-translate-y-0.5 hover:shadow-xl`}
+            >
+              <FolderKanban className="w-4 h-4" aria-hidden="true" />
+              Voir mes réalisations
+            </Link>
+            <a
+              href={profile.cvUrl}
+              download
+              className={`${btn} bg-navy text-navy-foreground hover:-translate-y-0.5 hover:shadow-lg`}
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
               Télécharger mon CV
             </a>
-          </Button>
-          <Button
-            variant="outline"
-            size="lg"
-            className="px-8"
-            asChild
-          >
-            <a href="#skills">
-              En savoir plus
-            </a>
-          </Button>
-        </motion.div>
+            <Link
+              to="/#contact"
+              className={`${btn} bg-card border border-border text-foreground hover:border-primary hover:text-primary`}
+            >
+              <Mail className="w-4 h-4" aria-hidden="true" />
+              Me contacter
+            </Link>
+          </div>
+        </div>
 
-        {/* Stats */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.7 }}
-          className="grid grid-cols-3 gap-8 max-w-md mx-auto mt-20"
-        >
-          {[
-            { value: "3+", label: "Années d'études" },
-            { value: "10+", label: "Projets réalisés" },
-            { value: "50+", label: "Technologies" },
-          ].map((stat, index) => (
-            <div key={index} className="text-center">
-              <div className="text-2xl sm:text-3xl font-bold text-gradient">{stat.value}</div>
-              <div className="text-sm text-muted-foreground">{stat.label}</div>
-            </div>
-          ))}
-        </motion.div>
+        <div className="order-1 lg:order-2">
+          <ProfilePhoto />
+        </div>
       </div>
 
-      {/* Scroll indicator */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.2 }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2"
-      >
-        <motion.div
-          animate={{ y: [0, 8, 0] }}
-          transition={{ duration: 1.5, repeat: Infinity }}
+      <div className="hidden lg:flex justify-center mt-16">
+        <Link
+          to="/#about"
+          aria-label="Descendre vers la section À propos"
+          className="p-3 rounded-full text-muted-foreground hover:text-primary hover:bg-secondary"
         >
-          <ArrowDown className="w-6 h-6 text-muted-foreground" />
-        </motion.div>
-      </motion.div>
+          <ArrowDown className="w-5 h-5 motion-safe:animate-bounce" aria-hidden="true" />
+        </Link>
+      </div>
     </section>
   );
 };

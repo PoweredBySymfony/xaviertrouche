@@ -1,123 +1,82 @@
-import { motion } from "framer-motion";
-import { Mail, Github, Linkedin, MapPin, ArrowUpRight } from "lucide-react";
-import { Button } from "./ui/button";
+import { ArrowUpRight, Download, Github, Linkedin, Mail, MapPin } from "lucide-react";
+import { profile } from "@/data/profile";
+import { Reveal } from "./Reveal";
+import { SectionHeading } from "./SectionHeading";
 
 const contactLinks = [
-  {
-    icon: Mail,
-    label: "Email",
-    value: "xavier.trouche@outlook.fr",
-    href: "mailto:xavier.trouche@outlook.fr",
-  },
-  {
-    icon: Github,
-    label: "GitHub",
-    value: "github.com/bakaasta",
-    href: "https://github.com/bakaasta",
-  },
-  {
-    icon: Linkedin,
-    label: "LinkedIn",
-    value: "Xavier Trouche",
-    href: "https://www.linkedin.com/in/trouche-xavier-918353218/",
-  },
-  {
-    icon: MapPin,
-    label: "Localisation",
-    value: "Marseille, France",
-    href: null,
-  },
+  { icon: Mail, label: "E-mail", value: profile.email, wide: true, href: `mailto:${profile.email}`, tone: "bg-pilot-soft text-pilot" },
+  { icon: Linkedin, label: "LinkedIn", value: "Xavier Trouche", href: profile.linkedinUrl, tone: "bg-product-soft text-product" },
+  { icon: Github, label: "GitHub", value: "Profil GitHub", href: profile.githubUrl, tone: "bg-dev-soft text-dev" },
 ];
 
 export const ContactSection = () => {
   return (
-    <section id="contact" className="py-24 relative">
-      {/* Background */}
-      <div className="absolute inset-0 bg-secondary/30" />
-      
-      <div className="section-container relative">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <span className="text-sm font-medium text-primary uppercase tracking-wider">
-            Contact
-          </span>
-          <h2 className="text-3xl sm:text-4xl font-bold mt-2 mb-4">
-            Travaillons ensemble
-          </h2>
-          <p className="text-muted-foreground max-w-2xl mx-auto">
-            Vous avez un projet en tête ou souhaitez simplement échanger ? 
-            N'hésitez pas à me contacter, je serai ravi de discuter avec vous.
-          </p>
-        </motion.div>
+    <section id="contact" aria-label="Contact" className="py-24 bg-secondary/50 scroll-mt-24">
+      <div className="section-container">
+        <SectionHeading
+          eyebrow="Contact"
+          title="Échangeons sur un poste"
+          intro="CDI à partir de septembre 2027 : chef de projet IT en priorité, Product Owner, PMO ou développeur full stack."
+        />
 
-        <div className="max-w-3xl mx-auto">
-          <div className="grid sm:grid-cols-2 gap-4">
-            {contactLinks.map((link, index) => (
-              <motion.div
-                key={link.label}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: index * 0.1 }}
-                viewport={{ once: true }}
-              >
-                {link.href ? (
+        <div className="max-w-4xl mx-auto">
+          <ul className="grid sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] gap-4">
+            {contactLinks.map((link, i) => {
+              const external = link.href.startsWith("http");
+              return (
+                <Reveal as="li" key={link.label} delay={i * 80} className={"wide" in link ? "sm:col-span-2 lg:col-span-1" : undefined}>
                   <a
                     href={link.href}
-                    target={link.href.startsWith("http") ? "_blank" : undefined}
-                    rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                    className="skill-card rounded-xl p-5 flex items-center gap-4 group cursor-pointer"
+                    target={external ? "_blank" : undefined}
+                    rel={external ? "noopener noreferrer" : undefined}
+                    className="group card-soft card-hover p-5 flex items-center gap-4 h-full"
                   >
-                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors">
-                      <link.icon className="w-5 h-5 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                        {link.label}
-                      </p>
-                      <p className="text-foreground font-medium truncate">{link.value}</p>
-                    </div>
-                    <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                    <span className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 ${link.tone}`}>
+                      <link.icon className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs text-muted-foreground uppercase tracking-wider">{link.label}</span>
+                      <span className="block text-sm font-semibold text-foreground">
+                        {/* Coupure éventuelle uniquement avant « @ », jamais au milieu d'un mot */}
+                        {link.value.includes("@") ? (
+                          <>
+                            {link.value.split("@")[0]}
+                            <wbr />@{link.value.split("@")[1]}
+                          </>
+                        ) : (
+                          link.value
+                        )}
+                      </span>
+                    </span>
+                    <ArrowUpRight
+                      className="w-4 h-4 text-muted-foreground transition-transform group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      aria-hidden="true"
+                    />
+                    {external && <span className="sr-only">(nouvel onglet)</span>}
                   </a>
-                ) : (
-                  <div className="skill-card rounded-xl p-5 flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <link.icon className="w-5 h-5 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
-                        {link.label}
-                      </p>
-                      <p className="text-foreground font-medium">{link.value}</p>
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            ))}
-          </div>
+                </Reveal>
+              );
+            })}
+          </ul>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-            viewport={{ once: true }}
-            className="text-center mt-12"
-          >
-            <Button
-              size="lg"
-              className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-primary-foreground px-8 gap-2 shadow-lg"
-              asChild
+          <Reveal className="card-soft p-6 mt-4 flex flex-col sm:flex-row sm:items-center gap-5">
+            <span className="w-12 h-12 rounded-2xl bg-pilot-soft text-pilot flex items-center justify-center flex-shrink-0">
+              <MapPin className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div className="flex-1 text-sm">
+              <p className="text-xs text-muted-foreground uppercase tracking-wider">Zones de recherche</p>
+              <p className="text-foreground font-semibold mt-1">Priorité : {profile.searchAreas.join(", ")}</p>
+              <p className="text-muted-foreground mt-1">Ouvert à : {profile.openTo.join(", ")}</p>
+            </div>
+            <a
+              href={profile.cvUrl}
+              download
+              className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full bg-primary text-primary-foreground text-sm font-semibold shadow-lg shadow-primary/25 transition-all hover:-translate-y-0.5 active:scale-95"
             >
-              <a href="mailto:xavier.trouche@outlook.fr">
-                <Mail className="w-4 h-4" />
-                M'envoyer un message
-              </a>
-            </Button>
-          </motion.div>
+              <Download className="w-4 h-4" aria-hidden="true" />
+              Télécharger mon CV
+            </a>
+          </Reveal>
         </div>
       </div>
     </section>

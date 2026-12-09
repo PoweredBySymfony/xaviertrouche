@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/assets/CV_Master.pdf",
+      "destination": "/assets/CV_Xavier_Trouche_Chef_de_projet_IT.pdf",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/" }
   ]

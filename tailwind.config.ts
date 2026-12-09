@@ -15,6 +15,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Sora', 'Inter', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
       },
       colors: {
@@ -27,6 +28,17 @@ export default {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
         },
+        navy: {
+          DEFAULT: "hsl(var(--navy))",
+          foreground: "hsl(var(--navy-foreground))",
+        },
+        cyan: {
+          DEFAULT: "hsl(var(--cyan))",
+          strong: "hsl(var(--cyan-strong))",
+        },
+        pilot: { DEFAULT: "hsl(var(--pilot))", soft: "hsl(var(--pilot-soft))" },
+        product: { DEFAULT: "hsl(var(--product))", soft: "hsl(var(--product-soft))" },
+        dev: { DEFAULT: "hsl(var(--dev))", soft: "hsl(var(--dev-soft))" },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
