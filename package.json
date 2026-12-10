@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node scripts/test-seo.mjs"
+    "test": "node scripts/test-seo.mjs && node scripts/test-blog.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -52,6 +52,7 @@
     "framer-motion": "^12.24.8",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.462.0",
+    "marked": "^18.4.1",
     "next-themes": "^0.3.0",
     "react": "^18.3.1",
     "react-day-picker": "^8.10.1",

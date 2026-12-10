@@ -2,6 +2,8 @@ import { projects } from './projects';
 import { realisations } from './realisations';
 import { caseStudies } from './experiences';
 import { profile } from './profile';
+import { metiers } from './metiers';
+import { blogPosts } from './blog';
 
 export const siteUrl = 'https://xaviertrouche.fr';
 type Page = { path: string; title: string; description: string; label: string };
@@ -34,6 +36,8 @@ export const pages: Page[] = [
   { path: '/', label: 'Accueil', title: 'Xavier Trouche — Chef de projet IT à Aix-en-Provence | Product Owner, PMO', description: 'Xavier Trouche, chef de projet IT au profil technique à Aix-en-Provence : projets, expériences et compétences. Disponible en CDI dès septembre 2027.' },
   { path: '/portfolio', label: 'Projets académiques', title: 'Projets du BUT Informatique | Xavier Trouche', description: 'Découvrez les projets du BUT Informatique de Xavier Trouche : développement web et Java, organisation, API et travaux réalisés de 2022 à 2025.' },
   { path: '/apprentissage', label: 'Compétences du BUT', title: 'Compétences du BUT Informatique | Xavier Trouche', description: 'Découvrez les compétences du BUT Informatique de Xavier Trouche, illustrées par des projets de développement et des expériences professionnelles.' },
+  ...blogPosts.map(post => ({ path: post.path, label: post.title, title: `${post.title} | Xavier Trouche`, description: post.description })),
+  ...metiers.map(({ path, label, title, description }) => ({ path, label, title, description })),
   ...projects.map(p => ({ path: `/project/${p.slug}`, label: p.title, title: `${p.title} | Xavier Trouche`, description: descriptions[p.slug] })),
   ...caseStudies.map(p => ({ path: `/experience/${p.slug}`, label: `${p.role} — ${p.organization}`, title: `${p.role} — ${p.organization} | Xavier Trouche`, description: descriptions[p.slug] })),
   ...realisations.map(p => ({ path: `/realisation/${p.slug}`, label: p.title, title: `${p.title} | Xavier Trouche`, description: descriptions[p.slug] })),

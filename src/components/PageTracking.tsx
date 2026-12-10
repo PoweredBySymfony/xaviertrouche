@@ -8,7 +8,7 @@ declare global { interface Window { _paq: (string | number)[][] } }
 const PageTracking = () => {
   const { pathname, search } = useLocation();
   useEffect(() => {
-    const page = pages.find(p => p.path.toLowerCase() === pathname.replace(/\/$/, '').toLowerCase()) ?? (pathname === '/' ? pages[0] : undefined);
+    const page = pages.find(p => p.path.replace(/\/$/, '').toLowerCase() === pathname.replace(/\/$/, '').toLowerCase()) ?? (pathname === '/' ? pages[0] : undefined);
     if (page) {
       document.title = page.title;
       document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.setAttribute('href', siteUrl + page.path);

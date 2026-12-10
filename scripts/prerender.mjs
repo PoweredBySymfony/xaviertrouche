@@ -34,8 +34,8 @@ try {
   }
   // Les fichiers partagés affectent toutes les pages. Une modification non commitée
   // correspond à la date du build ; sinon on conserve la date du dernier commit.
-  const dirty = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal', '--', 'src', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
-  const lastmod = dirty ? new Date().toISOString().slice(0, 10) : execFileSync('git', ['log', '-1', '--format=%cs', '--', 'src', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
+  const dirty = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
+  const lastmod = dirty ? new Date().toISOString().slice(0, 10) : execFileSync('git', ['log', '-1', '--format=%cs', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
   const entries = pages.map(page => `  <url><loc>${escape(siteUrl + page.path)}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n');
   await writeFile('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`);
   console.log(`Prérendu et sitemap : ${pages.length} pages.`);

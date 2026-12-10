@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import { profile } from "@/data/profile";
 import { navItems, socialLinks } from "@/data/navigation";
+import { metiers } from "@/data/metiers";
+import { blogPosts } from "@/data/blog";
 
 export const Footer = () => {
   const year = new Date().getFullYear();
@@ -33,6 +35,14 @@ export const Footer = () => {
               </li>
             ))}
           </ul>
+          <h2 className="mt-6 text-sm font-semibold uppercase tracking-wider text-cyan">Profils</h2>
+          <ul className="mt-4 space-y-2 text-sm">
+            {metiers.map(metier => <li key={metier.path}><Link to={metier.path} className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">{metier.label}</Link></li>)}
+          </ul>
+          {blogPosts.length > 0 && <>
+            <h2 className="mt-6 text-sm font-semibold uppercase tracking-wider text-cyan">Articles</h2>
+            <ul className="mt-4 space-y-2 text-sm">{blogPosts.map(post => <li key={post.path}><Link to={post.path} className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">{post.title}</Link></li>)}</ul>
+          </>}
         </nav>
 
         <div>

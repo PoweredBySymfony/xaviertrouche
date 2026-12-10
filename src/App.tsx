@@ -12,6 +12,9 @@ import ExperiencePage from "./pages/ExperiencePage";
 import RealisationPage from "./pages/RealisationPage";
 import ScrollToTop from "./components/ScrollToTop";
 import PageTracking from "./components/PageTracking";
+import { BlogPostPage } from "./pages/BlogPostPage";
+import { MetierPage } from "./pages/MetierPage";
+import { metiers } from "./data/metiers";
 
 const queryClient = new QueryClient();
 
@@ -25,8 +28,10 @@ const App = () => (
         <PageTracking />
         <Routes>
           <Route path="/" element={<Index />} />
+          {metiers.map(metier => <Route key={metier.path} path={metier.path} element={<MetierPage metier={metier} />} />)}
           <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/apprentissage" element={<Apprentissage />} />
+          <Route path="/blog/:slug" element={<BlogPostPage />} />
           <Route path="/project/:slug" element={<ProjectPage />} />
           <Route path="/experience/:slug" element={<ExperiencePage />} />
           <Route path="/realisation/:slug" element={<RealisationPage />} />
