@@ -4,9 +4,10 @@ import type { Realisation } from "@/data/realisations";
 import { families } from "@/lib/families";
 
 /** Carte cliquable d'une étude de cas : toute la carte est un lien. */
-export const RealisationCard = ({ r, compact = false }: { r: Realisation; compact?: boolean }) => {
+export const RealisationCard = ({ r, compact = false, headingLevel = 4 }: { r: Realisation; compact?: boolean; headingLevel?: 3 | 4 }) => {
   const f = families[r.family];
   const Icon = f.icon;
+  const Heading = headingLevel === 3 ? "h3" : "h4";
   return (
     <Link
       to={`/realisation/${r.slug}`}
@@ -37,7 +38,7 @@ export const RealisationCard = ({ r, compact = false }: { r: Realisation; compac
           )}
         </span>
       </div>
-      <h4 className="text-lg mt-4 text-foreground leading-snug">{r.title}</h4>
+      <Heading className="text-lg mt-4 text-foreground leading-snug">{r.title}</Heading>
       {!compact && <p className="text-sm text-muted-foreground mt-2">{r.tagline}</p>}
       <ul className="flex flex-wrap gap-1.5 mt-4" aria-label="Compétences">
         {r.skills.slice(0, compact ? 3 : 4).map((s) => (

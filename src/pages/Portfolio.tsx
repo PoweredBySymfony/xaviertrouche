@@ -60,7 +60,7 @@ const Portfolio = () => {
           <ul className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filtered.map((project) => (
               <li key={project.slug} className="h-full">
-                <ProjectCard project={project} />
+                <ProjectCard project={project} headingLevel={2} />
               </li>
             ))}
           </ul>

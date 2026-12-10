@@ -32,8 +32,8 @@ const ProjectPage = () => {
   const galleryItems = project.images.map((image) => ({
     original: image.src,
     thumbnail: image.src,
-    originalAlt: image.alt,
-    thumbnailAlt: image.alt,
+    originalAlt: `${image.alt} — ${project.title}`,
+    thumbnailAlt: `${image.alt} — ${project.title}`,
   }));
 
   return (

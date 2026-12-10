@@ -15,7 +15,9 @@ const methodTone = {
   DELETE: "bg-rose-600",
 } as const;
 
-export const ProjectCard = ({ project }: { project: (typeof projects)[number] }) => (
+export const ProjectCard = ({ project, headingLevel = 3 }: { project: (typeof projects)[number]; headingLevel?: 2 | 3 }) => {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+  return (
   <article className="group card-soft card-hover h-full flex flex-col overflow-hidden">
     <Link
       to={`/project/${project.slug}`}
@@ -37,7 +39,7 @@ export const ProjectCard = ({ project }: { project: (typeof projects)[number] })
       ) : (
         <img
           src={project.images[0]?.src}
-          alt=""
+          alt={`${project.images[0]?.alt} — ${project.title}`}
           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
           loading="lazy"
         />
@@ -45,7 +47,7 @@ export const ProjectCard = ({ project }: { project: (typeof projects)[number] })
     </Link>
     <div className="p-6 flex-1 flex flex-col">
       <p className="text-xs font-semibold text-primary">{project.year}</p>
-      <h3 className="text-lg mt-1 text-foreground">{project.title}</h3>
+      <Heading className="text-lg mt-1 text-foreground">{project.title}</Heading>
       <p className="text-sm text-muted-foreground mt-2 flex-1">{project.description}</p>
       <ul className="flex flex-wrap gap-2 mt-4">
         {project.technologies.slice(0, 4).map((tech) => (
@@ -78,7 +80,8 @@ export const ProjectCard = ({ project }: { project: (typeof projects)[number] })
       </div>
     </div>
   </article>
-);
+  );
+};
 
 export const ProjectsSection = () => {
   return (

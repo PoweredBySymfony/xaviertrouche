@@ -105,7 +105,7 @@ const ExperiencePage = () => {
               <ul className="grid sm:grid-cols-2 gap-4">
                 {attached.map((r) => (
                   <li key={r.slug}>
-                    <RealisationCard r={r} />
+                    <RealisationCard r={r} headingLevel={3} />
                   </li>
                 ))}
               </ul>

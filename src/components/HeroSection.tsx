@@ -61,10 +61,8 @@ export const HeroSection = () => {
 
           <h1 className="mt-6 text-4xl sm:text-5xl lg:text-6xl text-foreground leading-[1.05]">
             {profile.name}
+            <span className="block mt-4 text-xl sm:text-2xl font-display font-semibold text-primary">{profile.title}</span>
           </h1>
-          <p className="mt-4 text-xl sm:text-2xl font-display font-semibold">
-            <span className="text-primary">{profile.title}</span>
-          </p>
 
           <p className="mt-6 text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0 leading-relaxed">
             Je pilote des projets informatiques en comprenant les enjeux techniques, les équipes et
