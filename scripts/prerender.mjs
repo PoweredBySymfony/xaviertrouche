@@ -1,7 +1,7 @@
 import { createServer } from 'vite';
 import { renderToString } from 'react-dom/server';
 import React from 'react';
-import { StaticRouter } from 'react-router-dom/server.js';
+import { StaticRouter } from 'react-router-dom';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
