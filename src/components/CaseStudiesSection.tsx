@@ -1,8 +1,10 @@
-import { ArrowRight, Briefcase, CalendarDays, GraduationCap } from "lucide-react";
+import { ArrowRight, Briefcase, CalendarDays, GraduationCap, Smartphone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { caseStudies } from "@/data/experiences";
 import { realisationsForPeriod } from "@/data/realisations";
 import { families } from "@/lib/families";
+import { apps } from "@/data/apps";
+import { AppCard } from "./apps/AppCard";
 import { RealisationCard } from "./RealisationCard";
 import { Reveal } from "./Reveal";
 import { SectionHeading } from "./SectionHeading";
@@ -74,6 +76,32 @@ export const CaseStudiesSection = () => {
             );
           })}
         </ol>
+
+        <div id="applications" className="mt-16 scroll-mt-24">
+          <Reveal className="rounded-[1.75rem] bg-pilot-soft p-5 sm:p-7">
+            <div className="flex flex-wrap items-start gap-4">
+              <span className="w-12 h-12 rounded-2xl bg-pilot text-white dark:text-navy flex items-center justify-center shadow-md flex-shrink-0">
+                <Smartphone className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <div className="flex-1 min-w-[220px]">
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-card border border-pilot/30 text-pilot">
+                  Projets personnels
+                </span>
+                <h3 className="text-xl sm:text-2xl mt-3 text-foreground">Applications Android</h3>
+                <p className="text-sm text-muted-foreground mt-2 max-w-2xl">
+                  Deux applications que j'ai conçues et développées de bout en bout, en dehors de toute entreprise, et que j'utilise sur mon téléphone. Vidéo de démonstration et écrans réels sur chaque page.
+                </p>
+              </div>
+            </div>
+            <ul className="mt-6 grid lg:grid-cols-2 gap-4">
+              {apps.map((app) => (
+                <li key={app.slug}>
+                  <AppCard app={app} />
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
       </div>
     </section>
   );

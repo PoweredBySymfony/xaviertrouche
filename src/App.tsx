@@ -15,6 +15,8 @@ import PageTracking from "./components/PageTracking";
 import { BlogPostPage } from "./pages/BlogPostPage";
 import { MetierPage } from "./pages/MetierPage";
 import { metiers } from "./data/metiers";
+import { AppPage } from "./pages/AppPage";
+import { apps } from "./data/apps";
 
 const queryClient = new QueryClient();
 
@@ -29,6 +31,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           {metiers.map(metier => <Route key={metier.path} path={metier.path} element={<MetierPage metier={metier} />} />)}
+          {apps.map(app => <Route key={app.path} path={app.path} element={<AppPage app={app} />} />)}
           <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/apprentissage" element={<Apprentissage />} />
           <Route path="/blog/:slug" element={<BlogPostPage />} />

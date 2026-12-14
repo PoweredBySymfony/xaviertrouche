@@ -25,3 +25,7 @@ dist-ssr
 
 # Captures sources du kit (non publiées)
 kit-portfolio-complet/
+
+# Dossiers de captures d'origine des applications (non publiés : seuls les visuels optimisés de public/ partent)
+vity-scan-captures/
+vity-parcel-captures/

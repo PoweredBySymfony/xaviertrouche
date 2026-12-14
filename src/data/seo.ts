@@ -4,6 +4,7 @@ import { caseStudies } from './experiences';
 import { profile } from './profile';
 import { metiers } from './metiers';
 import { blogPosts } from './blog';
+import { apps } from './apps';
 
 export const siteUrl = 'https://xaviertrouche.fr';
 type Page = { path: string; title: string; description: string; label: string };
@@ -38,6 +39,7 @@ export const pages: Page[] = [
   { path: '/apprentissage', label: 'Compétences du BUT', title: 'Compétences du BUT Informatique | Xavier Trouche', description: 'Découvrez les compétences du BUT Informatique de Xavier Trouche, illustrées par des projets de développement et des expériences professionnelles.' },
   ...blogPosts.map(post => ({ path: post.path, label: post.title, title: `${post.title} | Xavier Trouche`, description: post.description })),
   ...metiers.map(({ path, label, title, description }) => ({ path, label, title, description })),
+  ...apps.map(app => ({ path: app.path, label: app.name, title: app.seoTitle, description: app.seoDescription })),
   ...projects.map(p => ({ path: `/project/${p.slug}`, label: p.title, title: `${p.title} | Xavier Trouche`, description: descriptions[p.slug] })),
   ...caseStudies.map(p => ({ path: `/experience/${p.slug}`, label: `${p.role} — ${p.organization}`, title: `${p.role} — ${p.organization} | Xavier Trouche`, description: descriptions[p.slug] })),
   ...realisations.map(p => ({ path: `/realisation/${p.slug}`, label: p.title, title: `${p.title} | Xavier Trouche`, description: descriptions[p.slug] })),
