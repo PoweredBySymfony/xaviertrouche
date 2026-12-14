@@ -59,36 +59,57 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main id="main" tabIndex={-1} className="pt-28 sm:pt-32 pb-24 outline-none">
+      <main id="main" tabIndex={-1} className="pt-24 sm:pt-32 pb-24 outline-none">
         <div className="section-container">
           <Link
             to="/#applications"
-            className="inline-flex items-center gap-2 h-10 px-4 mb-8 rounded-full border border-border bg-card text-sm font-medium hover:border-primary hover:text-primary"
+            className="inline-flex items-center gap-2 h-10 px-4 mb-5 sm:mb-8 rounded-full border border-border bg-card text-sm font-medium hover:border-primary hover:text-primary"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Toutes les réalisations
           </Link>
 
-          {/* 1. En-tête */}
-          <header className="relative overflow-hidden rounded-[2rem] bg-navy text-navy-foreground p-7 sm:p-10 lg:p-12 animate-fade-up motion-reduce:animate-none">
+          {/* 1. En-tête : le téléphone reste visible sans défiler, sur mobile comme sur desktop. */}
+          <header className="relative overflow-hidden rounded-[2rem] bg-navy text-navy-foreground p-5 sm:p-10 lg:p-12 animate-fade-up motion-reduce:animate-none">
             <div className="absolute -right-20 -top-20 w-72 h-72 rounded-full bg-primary/40 blur-3xl" aria-hidden="true" />
             <div className="absolute -left-10 -bottom-24 w-64 h-64 rounded-full bg-cyan/25 blur-3xl" aria-hidden="true" />
-            <div className="relative grid lg:grid-cols-[minmax(0,1fr)_280px] gap-10 lg:gap-14 items-center">
-              <div className="min-w-0">
-                <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan">
-                  <Smartphone className="w-4 h-4" aria-hidden="true" />
+            <div className="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:gap-x-8 lg:gap-x-14 gap-y-6 items-start lg:items-center">
+              <div className="min-w-0 lg:self-end">
+                <p className="inline-flex items-start gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-cyan leading-snug">
+                  <Smartphone className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
                   Application Android — projet personnel
                 </p>
-                <h1 className="text-4xl sm:text-6xl mt-3">{app.name}</h1>
-                <p className="mt-5 text-lg sm:text-xl text-navy-foreground/85 max-w-2xl leading-relaxed">{app.tagline}</p>
-                <ul className="mt-6 flex flex-wrap gap-2" aria-label="Technologies utilisées">
+                <h1 className="text-[2rem] leading-tight sm:text-6xl mt-2 sm:mt-3">{app.name}</h1>
+                <p className="mt-3 sm:mt-5 text-[0.95rem] sm:text-xl text-navy-foreground/85 max-w-2xl leading-relaxed">{app.tagline}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(indexOf(app.heroShot))}
+                className="group col-start-2 row-start-1 lg:row-span-2 self-start lg:self-center w-[min(118px,32vw)] sm:w-[180px] lg:w-[min(280px,calc((100svh-19rem)*0.5))] rounded-[1.4rem] focus-visible:ring-cyan focus-visible:ring-offset-navy"
+                aria-label={`Agrandir : ${hero.caption}`}
+              >
+                <PhoneFrame className="bg-[hsl(216_60%_10%)] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-[-1deg] motion-reduce:transition-none">
+                  <img
+                    src={shotSrc(app, hero.id, 1080)}
+                    srcSet={`${shotSrc(app, hero.id, 480)} 480w, ${shotSrc(app, hero.id, 1080)} 1080w`}
+                    sizes="(min-width: 1024px) 280px, (min-width: 640px) 180px, 118px"
+                    alt={hero.alt}
+                    width={SHOT_WIDTH}
+                    height={SHOT_HEIGHT}
+                    decoding="async"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                </PhoneFrame>
+              </button>
+              <div className="col-span-2 lg:col-span-1 min-w-0 lg:self-start">
+                <ul className="flex flex-wrap gap-2" aria-label="Technologies utilisées">
                   {app.stack.map((t) => (
-                    <li key={t} className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-sm font-medium">
+                    <li key={t} className="px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs sm:text-sm font-medium">
                       {t}
                     </li>
                   ))}
                 </ul>
-                <div className="mt-8 flex flex-wrap gap-3">
+                <div className="mt-6 sm:mt-8 flex flex-wrap gap-3">
                   <a
                     href="#demo"
                     className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-white text-navy text-sm font-semibold transition-all hover:-translate-y-0.5 hover:shadow-lg"
@@ -104,27 +125,8 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
                     Parcourir les {shots.length} écrans
                   </a>
                 </div>
-                <p className="mt-6 text-xs text-navy-foreground/70">{app.version} · conception et développement : Xavier Trouche</p>
+                <p className="mt-5 sm:mt-6 text-xs text-navy-foreground/70">{app.version} · conception et développement : Xavier Trouche</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(indexOf(app.heroShot))}
-                className="group relative w-full max-w-[240px] sm:max-w-[260px] lg:max-w-[280px] mx-auto rounded-[2rem] focus-visible:ring-cyan focus-visible:ring-offset-navy"
-                aria-label={`Agrandir : ${hero.caption}`}
-              >
-                <PhoneFrame className="bg-[hsl(216_60%_10%)] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.6)] transition-transform duration-500 group-hover:-translate-y-1 group-hover:rotate-[-1deg] motion-reduce:transition-none">
-                  <img
-                    src={shotSrc(app, hero.id, 1080)}
-                    srcSet={`${shotSrc(app, hero.id, 480)} 480w, ${shotSrc(app, hero.id, 1080)} 1080w`}
-                    sizes="280px"
-                    alt={hero.alt}
-                    width={SHOT_WIDTH}
-                    height={SHOT_HEIGHT}
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                </PhoneFrame>
-              </button>
             </div>
           </header>
 
@@ -132,7 +134,7 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
           <Reveal as="section" className="mt-10 card-soft p-6 sm:p-10 scroll-mt-28">
             <div id="demo" className="scroll-mt-28" />
             <SectionTitle icon={PlayCircle} id="titre-demo">Démonstration vidéo</SectionTitle>
-            <AppVideo app={app} />
+            <AppVideo key={app.slug} app={app} />
           </Reveal>
 
           {/* 3. Le besoin et la réponse */}

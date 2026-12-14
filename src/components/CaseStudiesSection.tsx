@@ -1,8 +1,9 @@
-import { ArrowRight, Briefcase, CalendarDays, GraduationCap, Smartphone } from "lucide-react";
+import { ArrowRight, Briefcase, CalendarDays, GitMerge, GraduationCap, Smartphone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { caseStudies } from "@/data/experiences";
 import { realisationsForPeriod } from "@/data/realisations";
 import { families } from "@/lib/families";
+import { frenchSpacing } from "@/lib/utils";
 import { apps } from "@/data/apps";
 import { AppCard } from "./apps/AppCard";
 import { RealisationCard } from "./RealisationCard";
@@ -23,7 +24,7 @@ export const CaseStudiesSection = () => {
           intro="Chaque réalisation est rattachée à l'expérience où elle a été menée. Cliquez sur une carte pour voir le contexte, mon rôle et les écrans."
         />
 
-        <ol className="frise space-y-10">
+        <ol className="frise space-y-8">
           {caseStudies.map((period) => {
             const f = families[period.family];
             const Icon = period.kind === "training" ? GraduationCap : Briefcase;
@@ -31,6 +32,15 @@ export const CaseStudiesSection = () => {
             return (
               <li key={period.slug} className="frise-item">
                 <span className="frise-dot" aria-hidden="true" />
+                <p className="frise-year">
+                  <span className={f.text}>{period.years}</span>
+                  {period.parallelTo && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-card border border-border text-[11px] font-semibold text-muted-foreground">
+                      <GitMerge className="w-3 h-3" aria-hidden="true" />
+                      {period.parallelTo}
+                    </span>
+                  )}
+                </p>
                 <Reveal className={`rounded-[1.75rem] ${f.soft} p-5 sm:p-7`}>
                   <div className="flex flex-wrap items-start gap-4">
                     <span className={`w-12 h-12 rounded-2xl ${f.bg} text-white dark:text-navy flex items-center justify-center shadow-md flex-shrink-0`}>
@@ -46,7 +56,7 @@ export const CaseStudiesSection = () => {
                         <CalendarDays className="w-4 h-4" aria-hidden="true" />
                         {period.period}
                       </p>
-                      <p className="text-sm text-muted-foreground mt-2 max-w-2xl">{period.summary}</p>
+                      <p className="text-sm text-muted-foreground mt-2 max-w-2xl leading-relaxed">{frenchSpacing(period.summary)}</p>
                     </div>
                     <Link
                       to={`/experience/${period.slug}`}
@@ -75,33 +85,39 @@ export const CaseStudiesSection = () => {
               </li>
             );
           })}
-        </ol>
-
-        <div id="applications" className="mt-16 scroll-mt-24">
-          <Reveal className="rounded-[1.75rem] bg-pilot-soft p-5 sm:p-7">
-            <div className="flex flex-wrap items-start gap-4">
-              <span className="w-12 h-12 rounded-2xl bg-pilot text-white dark:text-navy flex items-center justify-center shadow-md flex-shrink-0">
-                <Smartphone className="w-6 h-6" aria-hidden="true" />
+          <li id="applications" className="frise-item scroll-mt-24">
+            <span className="frise-dot" aria-hidden="true" />
+            <p className="frise-year">
+              <span className="inline-flex items-center gap-1.5 text-pilot">
+                <GitMerge className="w-4 h-4" aria-hidden="true" />
+                En parallèle
               </span>
-              <div className="flex-1 min-w-[220px]">
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-card border border-pilot/30 text-pilot">
-                  Projets personnels
+            </p>
+            <Reveal className="rounded-[1.75rem] bg-pilot-soft p-4 sm:p-7">
+              <div className="flex flex-wrap items-start gap-4">
+                <span className="w-12 h-12 rounded-2xl bg-pilot text-white dark:text-navy flex items-center justify-center shadow-md flex-shrink-0">
+                  <Smartphone className="w-6 h-6" aria-hidden="true" />
                 </span>
-                <h3 className="text-xl sm:text-2xl mt-3 text-foreground">Applications Android</h3>
-                <p className="text-sm text-muted-foreground mt-2 max-w-2xl">
-                  Deux applications que j'ai conçues et développées de bout en bout, en dehors de toute entreprise, et que j'utilise sur mon téléphone. Vidéo de démonstration et écrans réels sur chaque page.
-                </p>
+                <div className="flex-1 min-w-[220px]">
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-card border border-pilot/30 text-pilot">
+                    Projets personnels
+                  </span>
+                  <h3 className="text-xl sm:text-2xl mt-3 text-foreground">Applications Android</h3>
+                  <p className="text-sm text-muted-foreground mt-2 max-w-2xl">
+                    Deux applications que j'ai conçues et développées de bout en bout, en dehors de toute entreprise, et que j'utilise sur mon téléphone. Vidéo de démonstration et écrans réels sur chaque page.
+                  </p>
+                </div>
               </div>
-            </div>
-            <ul className="mt-6 grid lg:grid-cols-2 gap-4">
-              {apps.map((app) => (
-                <li key={app.slug}>
-                  <AppCard app={app} />
-                </li>
-              ))}
-            </ul>
-          </Reveal>
-        </div>
+              <ul className="mt-6 grid lg:grid-cols-2 gap-4">
+                {apps.map((app) => (
+                  <li key={app.slug}>
+                    <AppCard app={app} />
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </li>
+        </ol>
       </div>
     </section>
   );

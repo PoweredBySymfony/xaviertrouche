@@ -16,6 +16,10 @@ export interface CaseStudy {
   organization: string;
   role: string;
   period: string;
+  /** Repère d'années affiché sur la frise. */
+  years: string;
+  /** Période menée en même temps qu'une autre (affiché sur la frise). */
+  parallelTo?: string;
   summary: string;
   context: string;
   myRole: string;
@@ -36,6 +40,7 @@ export const caseStudies: CaseStudy[] = [
     organization: "ECIR, Mallemort — service informatique",
     role: "Apprenti chef de projet IT",
     period: "Depuis septembre 2025",
+    years: "2025 → aujourd'hui",
     summary:
       "Audit du SI, coordination multi-acteurs, déploiements et applications internes.",
     context:
@@ -68,6 +73,7 @@ export const caseStudies: CaseStudy[] = [
     organization: "Nocika, Salon-de-Provence",
     role: "Développeur en alternance",
     period: "Septembre 2024 — août 2025",
+    years: "2024 → 2025",
     summary:
       "PIM produit comme source de vérité unique et refonte d'un outil de tableaux de bord.",
     context:
@@ -95,6 +101,7 @@ export const caseStudies: CaseStudy[] = [
     organization: "ECIR, Mallemort",
     role: "Stage DevOps",
     period: "Avril — juillet 2024",
+    years: "2024",
     summary: "Application de gestion du matériel de prêt, de l'analyse du besoin à la livraison.",
     context:
       "Le service informatique manquait de visibilité sur le matériel prêté aux employés : inventaire, statuts et disponibilité.",
@@ -124,6 +131,8 @@ export const caseStudies: CaseStudy[] = [
     organization: "Institut G4, Marseille — projet SimGame Clean My Calanques",
     role: "Rôle de PMO (simulation)",
     period: "Depuis 2025 — en cours",
+    years: "2025 → aujourd'hui",
+    parallelTo: "En parallèle de l'apprentissage",
     summary:
       "Simulation pédagogique de projet SI : planning, comités, comptes rendus et suivi budgétaire CPI/SPI.",
     context:

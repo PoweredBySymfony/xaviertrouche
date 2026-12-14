@@ -84,7 +84,7 @@ export const AppLightbox = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-center gap-2 sm:gap-6 min-h-0 flex-1 w-full max-w-5xl">
+              <div className="flex items-center justify-center gap-2 sm:gap-6 min-h-0 w-full max-w-5xl">
                 <button type="button" onClick={() => go(-1)} className={`${navButton} hidden sm:flex`} aria-label="Capture précédente">
                   <ChevronLeft className="w-6 h-6" aria-hidden="true" />
                 </button>
@@ -94,7 +94,8 @@ export const AppLightbox = ({
                   alt={current.alt}
                   width={SHOT_WIDTH}
                   height={SHOT_HEIGHT}
-                  className="block h-full max-h-[calc(100dvh-11rem)] w-auto max-w-full object-contain rounded-[1.4rem] bg-black shadow-2xl animate-fade-in motion-reduce:animate-none"
+                  className="block w-auto max-w-full rounded-[1.4rem] shadow-2xl ring-1 ring-white/10 animate-fade-in motion-reduce:animate-none"
+                  style={{ height: "min(calc(100dvh - 11rem), calc((100vw - 1.5rem) * 2.07))", aspectRatio: `${SHOT_WIDTH} / ${SHOT_HEIGHT}` }}
                 />
                 <button type="button" onClick={() => go(1)} className={`${navButton} hidden sm:flex`} aria-label="Capture suivante">
                   <ChevronRight className="w-6 h-6" aria-hidden="true" />

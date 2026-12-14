@@ -2,6 +2,7 @@ import { ArrowRight, FlaskConical, Images, Workflow } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Realisation } from "@/data/realisations";
 import { families } from "@/lib/families";
+import { frenchSpacing } from "@/lib/utils";
 
 /** Carte cliquable d'une étude de cas : toute la carte est un lien. */
 export const RealisationCard = ({ r, compact = false, headingLevel = 4 }: { r: Realisation; compact?: boolean; headingLevel?: 3 | 4 }) => {
@@ -38,8 +39,8 @@ export const RealisationCard = ({ r, compact = false, headingLevel = 4 }: { r: R
           )}
         </span>
       </div>
-      <Heading className="text-lg mt-4 text-foreground leading-snug">{r.title}</Heading>
-      {!compact && <p className="text-sm text-muted-foreground mt-2">{r.tagline}</p>}
+      <Heading className="text-lg mt-4 text-foreground leading-snug">{frenchSpacing(r.title)}</Heading>
+      {!compact && <p className="text-sm text-muted-foreground mt-2">{frenchSpacing(r.tagline)}</p>}
       <ul className="flex flex-wrap gap-1.5 mt-4" aria-label="Compétences">
         {r.skills.slice(0, compact ? 3 : 4).map((s) => (
           <li key={s} className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${f.border} ${f.soft}`}>

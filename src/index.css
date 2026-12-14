@@ -209,7 +209,7 @@
 
   .frise::before {
     content: '';
-    @apply absolute top-3 bottom-3 w-0.5 rounded-full bg-primary/30;
+    @apply absolute top-3 bottom-8 w-0.5 rounded-full bg-primary/30;
     left: 11px;
   }
 
@@ -217,8 +217,13 @@
     @apply relative pl-10;
   }
 
+  /* Repère d'années, sur la même ligne que le point de la frise */
+  .frise-year {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1 min-h-6 mb-2.5 text-sm font-display font-bold;
+  }
+
   .frise-dot {
-    @apply absolute top-6 w-6 h-6 rounded-full border-4 border-background bg-primary;
+    @apply absolute top-0 w-6 h-6 rounded-full border-4 border-background bg-primary;
     left: 0;
     box-shadow: 0 0 0 2px hsl(var(--primary) / 0.25);
   }
@@ -273,6 +278,38 @@
   /* Section heading */
   .section-eyebrow {
     @apply inline-flex items-center gap-2 text-sm font-semibold text-primary uppercase tracking-wider;
+  }
+
+  /* Barre de progression du lecteur vidéo des applications */
+  .video-range {
+    @apply appearance-none bg-transparent cursor-pointer h-11;
+  }
+  .video-range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, hsl(var(--primary)) var(--progress, 0%), hsl(var(--primary) / 0.18) var(--progress, 0%));
+  }
+  .video-range::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, hsl(var(--primary)) var(--progress, 0%), hsl(var(--primary) / 0.18) var(--progress, 0%));
+  }
+  .video-range::-webkit-slider-thumb {
+    @apply appearance-none w-4 h-4 rounded-full bg-primary border-2 border-background;
+    margin-top: -5px;
+    box-shadow: 0 1px 4px hsl(216 65% 16% / 0.35);
+  }
+  .video-range::-moz-range-thumb {
+    @apply w-4 h-4 rounded-full bg-primary border-2 border-background;
+  }
+  .video-range:focus-visible {
+    @apply ring-0 ring-offset-0;
+  }
+  .video-range:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px hsl(var(--background)), 0 0 0 5px hsl(var(--ring));
+  }
+  .video-range:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px hsl(var(--background)), 0 0 0 5px hsl(var(--ring));
   }
 
   .chip {

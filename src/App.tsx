@@ -31,7 +31,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           {metiers.map(metier => <Route key={metier.path} path={metier.path} element={<MetierPage metier={metier} />} />)}
-          {apps.map(app => <Route key={app.path} path={app.path} element={<AppPage app={app} />} />)}
+          {apps.map(app => <Route key={app.path} path={app.path} element={<AppPage key={app.slug} app={app} />} />)}
           <Route path="/portfolio" element={<Portfolio />} />
           <Route path="/apprentissage" element={<Apprentissage />} />
           <Route path="/blog/:slug" element={<BlogPostPage />} />
