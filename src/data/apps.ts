@@ -66,9 +66,9 @@ export const apps: AppCaseStudy[] = [
     slug: "vitiscan",
     path: "/vitiscan/",
     name: "VitiScan",
-    seoTitle: "VitiScan, application Android de cave à vin | Xavier Trouche",
+    seoTitle: "VitiScan, app Android — Développeur full stack en Provence | Xavier Trouche",
     seoDescription:
-      "VitiScan, application Android de gestion de cave à vin conçue et développée par Xavier Trouche : cave en 3D, plan 2D, apogée calculée, vidéo et écrans réels.",
+      "VitiScan, application Android de cave à vin conçue par Xavier Trouche, développeur full stack en Provence : cave en 3D, plan 2D, apogée calculée, écrans réels.",
     tagline:
       "Savoir où se trouve chaque bouteille de sa cave, et quand l'ouvrir : VitiScan modélise l'armoire à vin en 2D comme en 3D et calcule la fenêtre de garde de chaque cuvée.",
     cardText: "Gestion de cave à vin personnelle : cave en 3D, plan des emplacements, apogée calculée sur le téléphone.",
@@ -340,9 +340,9 @@ export const apps: AppCaseStudy[] = [
     slug: "vitiparcelles",
     path: "/vitiparcelles/",
     name: "Vitiparcelles",
-    seoTitle: "Vitiparcelles, application Android de suivi de parcelles | Xavier Trouche",
+    seoTitle: "Vitiparcelles, app Android — Développeur full stack | Xavier Trouche",
     seoDescription:
-      "Vitiparcelles, application Android de suivi de parcelles agricoles en équipe par Xavier Trouche : carte satellite, travaux, historique, vidéo et écrans réels.",
+      "Vitiparcelles, application Android de suivi de parcelles par Xavier Trouche, développeur full stack en Provence : carte satellite, travaux et historique.",
     tagline:
       "Les parcelles d'une exploitation sur une carte satellite, les travaux faits et à faire, et toute l'équipe synchronisée en temps réel.",
     cardText: "Suivi collaboratif de parcelles agricoles et viticoles : carte satellite, travaux, historique et annonces d'équipe.",

@@ -41,7 +41,7 @@ export const Footer = () => {
           </ul>
           {blogPosts.length > 0 && <>
             <h2 className="mt-6 text-sm font-semibold uppercase tracking-wider text-cyan">Articles</h2>
-            <ul className="mt-4 space-y-2 text-sm">{blogPosts.map(post => <li key={post.path}><Link to={post.path} className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">{post.title}</Link></li>)}</ul>
+            <ul className="mt-4 space-y-2 text-sm"><li><Link to="/blog/" className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">Tous les articles</Link></li>{blogPosts.map(post => <li key={post.path}><Link to={post.path} className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">{post.title}</Link></li>)}</ul>
           </>}
         </nav>
 
@@ -61,6 +61,11 @@ export const Footer = () => {
                 </a>
               </li>
             ))}
+            <li>
+              <Link to="/contact/" className="text-navy-foreground/85 hover:text-white hover:underline underline-offset-4">
+                Page contact
+              </Link>
+            </li>
             <li>
               <a
                 href={profile.cvUrl}

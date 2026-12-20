@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createServer } from 'vite';
+import { createBlogStore, isAllowedRequest } from './blog-admin.mjs';
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const dir = await mkdtemp(path.join(tmpdir(), 'blog-'));
 try {
-  const { parseBlogPost } = await vite.ssrLoadModule('/src/data/blog.ts');
+  const format = await vite.ssrLoadModule('/src/lib/blogFormat.ts');
+  const { parseBlogPost } = format;
+
+  // Format des articles publiés.
   const description = 'Un exemple de description pour vérifier la génération des métadonnées et la publication du contenu Markdown dans le portfolio de Xavier Trouche.';
-  const article = `---\ntitle: Un exemple de titre\ndescription: ${description}\ndate: 2027-01-15\n---\n\nIntroduction.\n\n## Contexte\n\nUn [lien](/#contact).\n`;
+  const article = `---\ntitle: Un exemple de titre\ndescription: ${description}\ndate: 2027-01-15\nrelated: realisation:certificats-reseau, formation:but-informatique\nvalidated: 2027-01-16\n---\n\nIntroduction.\n\n## Contexte\n\nUn [lien](/#contact).\n`;
   const post = parseBlogPost('/content/blog/exemple.md', article);
   assert.equal(post.path, '/blog/exemple/');
-  assert.equal(post.date, '2027-01-15');
+  assert.equal(post.status, 'published');
+  assert.equal(post.validated, '2027-01-16');
+  assert.deepEqual(post.related.map(item => item.path), ['/realisation/certificats-reseau', '/apprentissage']);
   assert.match(post.html, /<h2>Contexte<\/h2>/);
   assert.match(post.html, /href="\/#contact"/);
   assert.throws(() => parseBlogPost('/content/blog/Exemple.md', article));
@@ -16,5 +26,60 @@ try {
   assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('## Contexte', '# Contexte')));
   assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('Introduction.', '<script>alert(1)</script>')));
   assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('/#contact', 'javascript:alert(1)')));
-  console.log('Structure Markdown du blog vérifiée.');
-} finally { await vite.close(); }
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('validated: 2027-01-16\n', '')), /validation/, 'Publication sans validation refusée');
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace(/related: .*\n/, '')), /rattacher/, 'Rattachement obligatoire');
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('formation:but-informatique', 'formation:inconnue')), /inconnu/);
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('date:', 'status: published\ndate:')), /Métadonnée invalide/);
+
+  // Brouillons : règles allégées, jamais validés.
+  const draft = parseBlogPost('/content/blog/drafts/exemple.md', `---\ntitle: Brouillon\ndate: 2027-01-15\nrelated: experience:nocika\n---\n`);
+  assert.equal(draft.status, 'draft');
+  assert.throws(() => parseBlogPost('/content/blog/drafts/exemple.md', article), /brouillon/);
+
+  // Le site n'importe que content/blog/*.md : les brouillons n'y figurent pas.
+  const blogSource = await readFile('src/data/blog.ts', 'utf8');
+  assert.match(blogSource, /import\.meta\.glob\('\/content\/blog\/\*\.md'/);
+  const { blogPosts } = await vite.ssrLoadModule('/src/data/blog.ts');
+  assert.ok(blogPosts.every(item => item.status === 'published' && item.validated), 'Seuls les articles validés sont publiés');
+
+  // API locale : brouillon, validation, modification, retrait.
+  const store = createBlogStore({ dir, format });
+  const input = { title: 'Piloter un audit du SI', description, date: '2027-01-15', related: ['experience:ecir-apprentissage'], body: 'Texte.\n\n## Démarche\n\nDétails.' };
+  await assert.rejects(store.create('../evasion', input), { status: 400 });
+  await assert.rejects(store.create('audit', { ...input, related: [] }), { status: 422 });
+  const created = await store.create('audit', input);
+  assert.equal(created.status, 'draft');
+  assert.deepEqual(await readdir(path.join(dir, 'drafts')), ['audit.md']);
+  await assert.rejects(store.create('audit', input), { status: 409 });
+  await assert.rejects(store.publish('audit', {}), { status: 403 }, 'Publication sans validation de Xavier refusée');
+  await store.update('audit', { ...input, description: 'Trop court.' });
+  await assert.rejects(store.publish('audit', { approvedBy: 'Xavier Trouche' }), { status: 422 }, 'Règles complètes vérifiées à la publication');
+  await store.update('audit', input);
+  const published = await store.publish('audit', { approvedBy: 'Xavier Trouche' });
+  assert.equal(published.status, 'published');
+  assert.match(published.fields.validated, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual((await readdir(dir)).filter(name => name.endsWith('.md')), ['audit.md']);
+  assert.deepEqual(await readdir(path.join(dir, 'drafts')), []);
+  assert.equal(parseBlogPost('/content/blog/audit.md', await readFile(path.join(dir, 'audit.md'), 'utf8')).related[0].path, '/experience/ecir-apprentissage');
+  const edited = await store.update('audit', { ...input, title: 'Nouveau titre' });
+  assert.equal(edited.status, 'draft', 'Un article publié modifié repasse en brouillon');
+  assert.equal(edited.fields.validated, undefined);
+  await store.publish('audit', { approvedBy: 'Xavier Trouche' });
+  assert.equal((await store.unpublish('audit')).status, 'draft');
+  await mkdir(path.join(dir, 'drafts'), { recursive: true });
+  await writeFile(path.join(dir, 'drafts', 'casse.md'), 'sans métadonnées');
+  assert.ok((await store.list()).find(item => item.slug === 'casse').error, 'Un fichier invalide est signalé sans bloquer la liste');
+
+  // Accès à l'API réservé à la machine locale et à la page d'admin.
+  const local = { remoteAddress: '127.0.0.1', headers: { host: 'localhost:8080', origin: 'http://localhost:8080', 'content-type': 'application/json' } };
+  assert.ok(isAllowedRequest({ ...local, method: 'POST' }));
+  assert.ok(isAllowedRequest({ ...local, method: 'GET' }));
+  assert.ok(!isAllowedRequest({ ...local, method: 'GET', remoteAddress: '192.168.1.20' }), 'Accès réseau refusé');
+  assert.ok(!isAllowedRequest({ ...local, method: 'GET', headers: { ...local.headers, host: 'evil.example:8080' } }), 'DNS rebinding refusé');
+  assert.ok(!isAllowedRequest({ ...local, method: 'POST', headers: { ...local.headers, origin: 'https://evil.example' } }), 'Autre origine refusée');
+  assert.ok(!isAllowedRequest({ ...local, method: 'POST', headers: { ...local.headers, 'content-type': 'text/plain' } }), 'Formulaire inter-sites refusé');
+  console.log('Blog vérifié : format, brouillons, validation et API locale.');
+} finally {
+  await rm(dir, { recursive: true, force: true });
+  await vite.close();
+}

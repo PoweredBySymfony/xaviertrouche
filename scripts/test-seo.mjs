@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -12,6 +12,11 @@ const metierDescriptions = new Map([
   ['/product-owner-pmo-aix-en-provence/', 'Product Owner et PMO au profil technique en Provence : cadrage, backlog, priorisation, indicateurs et coordination. Disponible en CDI en septembre 2027.'],
   ['/developpeur-full-stack-provence/', 'Développeur full stack en Provence : applications web, API, tableaux de bord et outils internes. Profil technique orienté produit et pilotage.'],
 ]);
+for (const pathname of ['/contact/']) assert.ok(urls.includes(origin + pathname), `Page absente du sitemap : ${pathname}`);
+// Pages qui doivent porter le poste visé et la zone (accueil, métiers, études de cas, contact).
+const targeted = /^\/(?:$|contact\/|chef-de-projet|product-owner|developpeur|vitiscan\/|vitiparcelles\/|realisation\/|experience\/)/;
+const role = /chef de projet IT|Product Owner|PMO|développeur full stack|DevOps/i, area = /Provence|Aix|Marseille/;
+const cvLinks = new Set();
 for (const pathname of metierDescriptions.keys()) assert.ok(urls.includes(origin + pathname), `Page métier absente du sitemap : ${pathname}`);
 const titles = new Set(), descriptions = new Set();
 for (const url of urls) {
@@ -24,6 +29,11 @@ for (const url of urls) {
   assert.ok(title && decoded && (expected ? decoded === expected : decoded.length >= 140 && decoded.length <= 160), `${url} : titre ou description incorrects (${decoded?.length})`);
   assert.ok(!titles.has(title) && !descriptions.has(decoded), `${url} : métadonnées dupliquées`);
   titles.add(title); descriptions.add(decoded);
+  if (targeted.test(new URL(url).pathname)) {
+    assert.ok(role.test(decoded) && area.test(decoded), `${url} : poste et zone attendus dans la description`);
+    assert.ok(role.test(title) || area.test(title), `${url} : poste ou zone attendu dans le titre`);
+  }
+  for (const match of html.matchAll(/href="([^"]+\.pdf)"/g)) cvLinks.add(match[1]);
   assert.ok(html.includes(`<link rel="canonical" href="${url}" />`), `${url} : canonical incorrecte`);
   assert.ok(!/noindex/i.test(html), `${url} : noindex détecté`);
   const headings = [...html.matchAll(/<h([1-6])(?:\s|>)/g)].map(match => Number(match[1]));
@@ -32,5 +42,22 @@ for (const url of urls) {
   const data = JSON.parse(html.match(/<script id="structured-data" type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? '{}');
   assert.equal(data['@type'], url === origin + '/' ? 'ProfilePage' : 'BreadcrumbList');
 }
+// CV : un seul PDF lié, le CV à jour ; l'ancien CV est retiré (410 + noindex).
+const cvUrl = (await readFile('src/data/profile.ts', 'utf8')).match(/cvUrl: "([^"]+)"/)?.[1];
+assert.ok(cvUrl, 'cvUrl introuvable dans profile.ts');
+assert.deepEqual([...cvLinks], [cvUrl], `Liens PDF attendus vers le CV à jour uniquement : ${[...cvLinks]}`);
+await access(path.join('dist', cvUrl));
+assert.ok(!(await readdir('dist/assets')).some(name => /CV_Master/i.test(name)), 'Ancien CV présent dans le build');
+const nginx = await readFile('deploy/nginx-portfolio.conf', 'utf8');
+assert.match(nginx, /location = \/assets\/CV_Master\.pdf \{[^}]*X-Robots-Tag "noindex[^}]*return 410;/, 'Ancien CV : 410 + noindex attendus');
+const retired = await readFile('dist/cv-retire.html', 'utf8');
+assert.ok(retired.includes('noindex') && retired.includes(`href="${cvUrl}"`), 'Page de CV retiré : noindex et lien vers le CV à jour');
+assert.ok(!urls.some(url => url.includes('cv-retire')), 'Page de CV retiré hors sitemap');
+for (const [alias, target] of [['/chef-de-projet-it/', '/chef-de-projet-it-aix-en-provence/'], ['/product-owner/', '/product-owner-pmo-aix-en-provence/'], ['/developpeur-full-stack/', '/developpeur-full-stack-provence/']]) {
+  const rule = [...nginx.matchAll(/location ~ (\S+) \{ return 301 (\S+); \}/g)].find(([, pattern]) => new RegExp(pattern).test(alias));
+  assert.equal(rule?.[2], target, `Redirection attendue : ${alias} -> ${target}`);
+}
+// Admin du blog : jamais dans le build.
+for (const name of await readdir('dist/assets')) if (name.endsWith('.js')) assert.ok(!(await readFile(path.join('dist/assets', name), 'utf8')).includes('__blog-admin'), `Admin du blog dans le build : ${name}`);
 assert.match(await readFile('dist/robots.txt', 'utf8'), /Sitemap: https:\/\/xaviertrouche\.fr\/sitemap\.xml/);
 console.log(`SEO vérifié : ${urls.length} pages prérendues.`);

@@ -2,7 +2,7 @@
 
 Le site est généré dans `dist/` : chaque page publique possède son propre `index.html` et le sitemap est créé pendant le build. Le serveur doit utiliser `/var/www/xaviertrouche/dist` comme racine, servir ces fichiers et renvoyer 404 pour les URL inexistantes.
 
-Intégrer les directives de `nginx-portfolio.conf` dans le bloc `server` HTTPS existant, en remplaçant son ancien `location /`. Conserver les directives TLS et les éventuelles autres règles nécessaires au serveur. Ne pas ajouter une redirection générale de `/index.html` : nginx peut utiliser ce fichier en interne pour servir la racine.
+Intégrer les directives de `nginx-portfolio.conf` (redirections, ancien CV en 410 + noindex, adresses courtes des pages métier) dans le bloc `server` HTTPS existant, en remplaçant son ancien `location /`. Conserver les directives TLS et les éventuelles autres règles nécessaires au serveur. Ne pas ajouter une redirection générale de `/index.html` : nginx peut utiliser ce fichier en interne pour servir la racine.
 
 Après publication des changements dans le dépôt distant, sur le serveur :
 
@@ -22,3 +22,13 @@ sudo systemctl reload nginx
 ```
 
 Si le service est nommé `openresty`, utiliser `sudo openresty -t` puis `sudo systemctl reload openresty` à la place. Vérifier les redirections, les pages, le sitemap et le suivi Matomo depuis l'extérieur après déploiement. La configuration système existante n'est pas présente dans ce dépôt et doit être adaptée avant rechargement.
+
+Contrôles après déploiement :
+
+```sh
+curl -sI https://xaviertrouche.fr/assets/CV_Master.pdf      # 410 + X-Robots-Tag: noindex, nofollow
+curl -sI https://xaviertrouche.fr/chef-de-projet-it/         # 301 vers /chef-de-projet-it-aix-en-provence/
+curl -sI https://xaviertrouche.fr/contact/                   # 200
+```
+
+Puis, dans Bing Webmaster Tools : soumettre à nouveau le sitemap et demander la suppression de l'URL `/assets/CV_Master.pdf` (outil « Bloquer des URL ») pour accélérer sa sortie de l'index.
