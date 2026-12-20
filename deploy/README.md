@@ -1,5 +1,7 @@
 # Mise en ligne sur OpenResty / nginx
 
+> Admin du blog en ligne : une fois installée (voir [docs/admin-en-ligne.md](../docs/admin-en-ligne.md), après feu vert de Xavier), la racine nginx devient `/var/www/xaviertrouche/current` et `npm run deploy` remplace `npm run build` dans la procédure ci-dessous.
+
 Le site est généré dans `dist/` : chaque page publique possède son propre `index.html` et le sitemap est créé pendant le build. Le serveur doit utiliser `/var/www/xaviertrouche/dist` comme racine, servir ces fichiers et renvoyer 404 pour les URL inexistantes.
 
 Intégrer les directives de `nginx-portfolio.conf` (redirections, ancien CV en 410 + noindex, adresses courtes des pages métier) dans le bloc `server` HTTPS existant, en remplaçant son ancien `location /`. Conserver les directives TLS et les éventuelles autres règles nécessaires au serveur. Ne pas ajouter une redirection générale de `/index.html` : nginx peut utiliser ce fichier en interne pour servir la racine.

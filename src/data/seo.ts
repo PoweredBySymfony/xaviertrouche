@@ -102,7 +102,7 @@ export function structuredData(page: Page) {
       description: post.description,
       url,
       mainEntityOfPage: url,
-      image: ogImage,
+      image: post.cover ? siteUrl + post.cover : ogImage,
       inLanguage: 'fr-FR',
       datePublished: post.date,
       dateModified: [post.date, post.validated ?? post.date].sort().pop(),

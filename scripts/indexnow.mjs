@@ -9,7 +9,7 @@ export const INDEXNOW_KEY = '999a4bf03eb8ed8cd7b71fc666622c0c';
 const host = 'xaviertrouche.fr';
 const origin = `https://${host}`;
 
-export async function sitemapUrls(file = 'dist/sitemap.xml') {
+export async function sitemapUrls(file = `${process.env.OUT_DIR || 'dist'}/sitemap.xml`) {
   const sitemap = await readFile(file, 'utf8');
   return [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]).filter(url => url.startsWith(origin + '/'));
 }

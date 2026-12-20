@@ -2,7 +2,11 @@
 
 Chaque article est rattaché à au moins une étude de cas, une expérience, une formation, un projet du BUT ou une application du portfolio. Il n'est publié qu'après validation par Xavier.
 
-## Rédiger et valider avec l'admin locale
+## Admin en ligne (flux de référence)
+
+La publication de référence se fait depuis l'admin en ligne, `https://xaviertrouche.fr/admin/` : connexion Google réservée, code Authenticator, reconstruction et mise en ligne automatiques. Les articles y sont stockés hors du dépôt (`BLOG_DIR`). Voir [admin-en-ligne.md](admin-en-ligne.md). Les mêmes règles de format s'appliquent, avec en plus une image de couverture et une catégorie, toutes deux optionnelles.
+
+## Rédiger et valider avec l'admin locale (développement)
 
 1. Lancer `npm run dev`, puis ouvrir `http://localhost:8080/admin/blog`.
 2. « Nouvel article » : adresse (`mon-sujet` donne `/blog/mon-sujet/`), titre, meta description (140 à 160 caractères), date, contenus liés et texte en Markdown. « Enregistrer le brouillon » écrit `content/blog/drafts/mon-sujet.md`.
@@ -22,6 +26,7 @@ L'admin et son API (`/__blog-admin/api/posts`) n'existent qu'avec le serveur de 
 
 ## Règles vérifiées au build
 
+- Le site lit les articles publiés par le module virtuel `virtual:blog-posts` (`scripts/blog-source.mjs`) : fichiers `*.md` à la racine de `BLOG_DIR`, ou de `content/blog` par défaut. Seules les couvertures des articles publiés sont copiées dans `/blog/img/`.
 - Les brouillons (`content/blog/drafts/`) ne sont jamais importés : ils n'apparaissent ni sur le site, ni dans le JavaScript, ni dans le sitemap. Le dépôt étant public, ils sont ignorés par Git (`.gitignore`) : ils restent sur la machine de Xavier, seul l'article validé (`content/blog/*.md`) est commité. `npm test` échoue si un brouillon est suivi par Git.
 - Les brouillons préparés contiennent des repères `[NOTE DE TRAVAIL]` et `[À COMPLÉTER …]` : tant qu'il en reste un, la publication est refusée.
 - Titre de 90 caractères au plus (la page affiche « Titre | Xavier Trouche »).
