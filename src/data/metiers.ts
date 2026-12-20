@@ -1,6 +1,8 @@
+// Pages profil : `family` relie chaque page aux études de cas de la même famille (maillage interne).
 export const metiers = [
   {
     path: '/chef-de-projet-it-aix-en-provence/',
+    family: 'pilot' as const,
     label: 'Chef de projet IT à Aix-en-Provence',
     title: 'Chef de projet IT à Aix-en-Provence | Xavier Trouche',
     description: 'Xavier Trouche, chef de projet IT au profil technique à Aix-en-Provence. Pilotage de projets SI, coordination, cadrage et déploiement. CDI dès septembre 2027.',
@@ -18,6 +20,7 @@ export const metiers = [
   },
   {
     path: '/product-owner-pmo-aix-en-provence/',
+    family: 'product' as const,
     label: 'Product Owner et PMO à Aix-en-Provence',
     title: 'Product Owner et PMO à Aix-en-Provence | Xavier Trouche',
     description: 'Product Owner et PMO au profil technique en Provence : cadrage, backlog, priorisation, indicateurs et coordination. Disponible en CDI en septembre 2027.',
@@ -34,6 +37,7 @@ export const metiers = [
   },
   {
     path: '/developpeur-full-stack-provence/',
+    family: 'dev' as const,
     label: 'Développeur full stack en Provence',
     title: 'Développeur full stack en Provence | Xavier Trouche',
     description: 'Développeur full stack en Provence : applications web, API, tableaux de bord et outils internes. Profil technique orienté produit et pilotage.',

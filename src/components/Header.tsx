@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Download, Menu, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { ThemeToggle } from "./ui/ThemeToggle";
 import { navItems, socialLinks } from "@/data/navigation";
+import { profile } from "@/data/profile";
 
 export const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -117,14 +118,19 @@ export const Header = () => {
                 </Link>
               </li>
             ))}
-            <li className="flex items-center gap-2 pt-3 mt-2 border-t border-border">
+            <li>
+              <a href={profile.cvUrl} download className="flex items-center gap-2 px-4 py-3 rounded-2xl text-base font-semibold text-primary hover:bg-secondary">
+                <Download className="w-4 h-4" aria-hidden="true" /> Télécharger mon CV
+              </a>
+            </li>
+            <li className="flex flex-wrap items-center gap-2 pt-3 mt-2 border-t border-border">
               {socialLinks.map((link) => (
                 <a
                   key={link.label}
                   href={link.href}
                   target={link.href.startsWith("http") ? "_blank" : undefined}
                   rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                  className="flex items-center gap-2 px-3 py-2 rounded-full text-sm text-muted-foreground hover:text-primary hover:bg-secondary"
+                  className="flex items-center gap-2 px-3 min-h-11 rounded-full text-sm text-muted-foreground hover:text-primary hover:bg-secondary"
                 >
                   <link.icon className="w-4 h-4" aria-hidden="true" />
                   {link.label}

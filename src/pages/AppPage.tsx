@@ -19,6 +19,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { Header } from "@/components/Header";
+import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
 import { Reveal } from "@/components/Reveal";
 import { PhoneFrame } from "@/components/apps/PhoneFrame";
@@ -129,6 +130,8 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
               </div>
             </div>
           </header>
+
+          <ProfileLinks families={["dev"]} className="mt-8" />
 
           {/* 2. Vidéo de démonstration */}
           <Reveal as="section" className="mt-10 card-soft p-6 sm:p-10 scroll-mt-28">
@@ -342,7 +345,7 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
               </div>
               <div className="flex flex-wrap gap-3">
                 <Link
-                  to="/#contact"
+                  to="/contact/"
                   className="inline-flex items-center gap-2 h-12 px-6 rounded-full bg-white text-navy text-sm font-semibold transition-all hover:-translate-y-0.5 hover:shadow-lg"
                 >
                   <Mail className="w-4 h-4" aria-hidden="true" /> Me contacter

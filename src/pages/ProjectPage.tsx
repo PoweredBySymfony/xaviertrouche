@@ -4,6 +4,7 @@ import ImageGallery from "react-image-gallery";
 import "react-image-gallery/styles/css/image-gallery.css";
 import { ArrowLeft, CheckCircle2, Github, ListChecks, Target, Wrench } from "lucide-react";
 import { Header } from "@/components/Header";
+import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
 import { projects } from "@/data/projects";
 import NotFound from "./NotFound";
@@ -76,6 +77,8 @@ const ProjectPage = () => {
               </a>
             )}
           </header>
+
+          <ProfileLinks families={["dev"]} className="mb-10" />
 
           <div className="space-y-6">
             <Block icon={Target} title="Contexte">

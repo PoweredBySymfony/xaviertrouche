@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Header } from "@/components/Header";
+import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
 import { caseStudyBySlug } from "@/data/experiences";
 import { realisationsForPeriod } from "@/data/realisations";
@@ -96,6 +97,8 @@ const ExperiencePage = () => {
               </p>
             )}
           </header>
+
+          <ProfileLinks families={[cs.family]} className="mb-8" />
 
           {attached.length > 0 && (
             <section aria-labelledby="etudes-rattachees" className="mb-8">

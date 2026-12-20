@@ -15,6 +15,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Header } from "@/components/Header";
+import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
 import { Reveal } from "@/components/Reveal";
 import { ScreenGallery } from "@/components/mockups/ScreenGallery";
@@ -107,6 +108,8 @@ const RealisationPage = () => {
               </div>
             </div>
           </header>
+
+          <ProfileLinks families={[r.family]} caseSlug={r.slug} className="mb-8" />
 
           {r.note && (
             <p className="mb-6 flex items-start gap-3 text-sm font-medium text-foreground bg-product-soft rounded-2xl p-4">

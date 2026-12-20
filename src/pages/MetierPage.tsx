@@ -38,7 +38,7 @@ export const MetierPage = ({ metier }: { metier: Metier }) => (
             </ul>
             <div className="flex flex-wrap gap-3 mt-6">
               <a href={profile.cvUrl} download className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-navy text-navy-foreground text-sm font-semibold"><Download className="w-4 h-4" aria-hidden="true" /> Télécharger mon CV</a>
-              <Link to="/#contact" className="inline-flex items-center gap-2 h-11 px-5 rounded-full border border-border text-sm font-semibold hover:border-primary hover:text-primary"><Mail className="w-4 h-4" aria-hidden="true" /> Me contacter</Link>
+              <Link to="/contact/" className="inline-flex items-center gap-2 h-11 px-5 rounded-full border border-border text-sm font-semibold hover:border-primary hover:text-primary"><Mail className="w-4 h-4" aria-hidden="true" /> Me contacter</Link>
             </div>
           </section>
           <nav aria-label="Autres profils" className="card-soft p-6 sm:p-8">

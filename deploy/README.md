@@ -23,11 +23,13 @@ sudo systemctl reload nginx
 
 Si le service est nommé `openresty`, utiliser `sudo openresty -t` puis `sudo systemctl reload openresty` à la place. Vérifier les redirections, les pages, le sitemap et le suivi Matomo depuis l'extérieur après déploiement. La configuration système existante n'est pas présente dans ce dépôt et doit être adaptée avant rechargement.
 
+La directive `absolute_redirect off;` fait partie de ces directives : elle garantit des en-têtes `Location` relatifs (`/chef-de-projet-it-aix-en-provence/` et non `http://…:port/…`). Elle est déjà active sur le serveur ; la conserver si le bloc `server` est réécrit.
+
 Contrôles après déploiement :
 
 ```sh
 curl -sI https://xaviertrouche.fr/assets/CV_Master.pdf      # 410 + X-Robots-Tag: noindex, nofollow
-curl -sI https://xaviertrouche.fr/chef-de-projet-it/         # 301 vers /chef-de-projet-it-aix-en-provence/
+curl -sI https://xaviertrouche.fr/chef-de-projet-it/         # 301, Location relatif : /chef-de-projet-it-aix-en-provence/
 curl -sI https://xaviertrouche.fr/contact/                   # 200
 ```
 

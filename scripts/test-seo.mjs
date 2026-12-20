@@ -17,6 +17,7 @@ for (const pathname of ['/contact/']) assert.ok(urls.includes(origin + pathname)
 const targeted = /^\/(?:$|contact\/|chef-de-projet|product-owner|developpeur|vitiscan\/|vitiparcelles\/|realisation\/|experience\/)/;
 const role = /chef de projet IT|Product Owner|PMO|développeur full stack|DevOps/i, area = /Provence|Aix|Marseille/;
 const cvLinks = new Set();
+const linksByPage = new Map();
 for (const pathname of metierDescriptions.keys()) assert.ok(urls.includes(origin + pathname), `Page métier absente du sitemap : ${pathname}`);
 const titles = new Set(), descriptions = new Set();
 for (const url of urls) {
@@ -34,6 +35,7 @@ for (const url of urls) {
     assert.ok(role.test(title) || area.test(title), `${url} : poste ou zone attendu dans le titre`);
   }
   for (const match of html.matchAll(/href="([^"]+\.pdf)"/g)) cvLinks.add(match[1]);
+  linksByPage.set(new URL(url).pathname, new Set([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1])));
   assert.ok(html.includes(`<link rel="canonical" href="${url}" />`), `${url} : canonical incorrecte`);
   assert.ok(!/noindex/i.test(html), `${url} : noindex détecté`);
   const headings = [...html.matchAll(/<h([1-6])(?:\s|>)/g)].map(match => Number(match[1]));
@@ -50,6 +52,7 @@ await access(path.join('dist', cvUrl));
 assert.ok(!(await readdir('dist/assets')).some(name => /CV_Master/i.test(name)), 'Ancien CV présent dans le build');
 const nginx = await readFile('deploy/nginx-portfolio.conf', 'utf8');
 assert.match(nginx, /location = \/assets\/CV_Master\.pdf \{[^}]*X-Robots-Tag "noindex[^}]*return 410;/, 'Ancien CV : 410 + noindex attendus');
+assert.match(nginx, /^absolute_redirect off;$/m, 'absolute_redirect off attendu (redirections relatives)');
 const retired = await readFile('dist/cv-retire.html', 'utf8');
 assert.ok(retired.includes('noindex') && retired.includes(`href="${cvUrl}"`), 'Page de CV retiré : noindex et lien vers le CV à jour');
 assert.ok(!urls.some(url => url.includes('cv-retire')), 'Page de CV retiré hors sitemap');
@@ -57,6 +60,19 @@ for (const [alias, target] of [['/chef-de-projet-it/', '/chef-de-projet-it-aix-e
   const rule = [...nginx.matchAll(/location ~ (\S+) \{ return 301 (\S+); \}/g)].find(([, pattern]) => new RegExp(pattern).test(alias));
   assert.equal(rule?.[2], target, `Redirection attendue : ${alias} -> ${target}`);
 }
+// Maillage interne : CV et contact en un clic partout ; accueil -> études de cas et profils ; études de cas -> profils.
+const profilePaths = [...metierDescriptions.keys()];
+for (const [pathname, links] of linksByPage) {
+  assert.ok(links.has(cvUrl), `${pathname} : lien direct vers le CV attendu`);
+  assert.ok(links.has('/contact/') || links.has('/#contact'), `${pathname} : lien vers le contact attendu`);
+  if (/^\/(realisation|experience|project)\/|^\/(vitiscan|vitiparcelles)\/$/.test(pathname)) {
+    assert.ok(profilePaths.some(profile => links.has(profile)), `${pathname} : lien vers une page profil attendu`);
+    assert.ok(links.has('/contact/'), `${pathname} : lien vers la page contact attendu`);
+  }
+}
+const home = linksByPage.get('/');
+for (const pathname of urls.map(url => new URL(url).pathname).filter(p => p.startsWith('/realisation/'))) assert.ok(home.has(pathname), `Accueil : lien vers ${pathname} attendu`);
+for (const profile of profilePaths) assert.ok(home.has(profile), `Accueil : lien vers ${profile} attendu`);
 // Admin du blog : jamais dans le build.
 for (const name of await readdir('dist/assets')) if (name.endsWith('.js')) assert.ok(!(await readFile(path.join('dist/assets', name), 'utf8')).includes('__blog-admin'), `Admin du blog dans le build : ${name}`);
 assert.match(await readFile('dist/robots.txt', 'utf8'), /Sitemap: https:\/\/xaviertrouche\.fr\/sitemap\.xml/);

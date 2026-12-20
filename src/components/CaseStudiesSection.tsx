@@ -8,6 +8,7 @@ import { apps } from "@/data/apps";
 import { AppCard } from "./apps/AppCard";
 import { RealisationCard } from "./RealisationCard";
 import { Reveal } from "./Reveal";
+import { ProfileLinks } from "./ProfileLinks";
 import { SectionHeading } from "./SectionHeading";
 
 /**
@@ -118,6 +119,7 @@ export const CaseStudiesSection = () => {
             </Reveal>
           </li>
         </ol>
+        <ProfileLinks className="mt-10" />
       </div>
     </section>
   );
