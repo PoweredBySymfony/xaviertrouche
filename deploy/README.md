@@ -4,15 +4,21 @@ Le site est généré dans `dist/` : chaque page publique possède son propre `i
 
 Intégrer les directives de `nginx-portfolio.conf` (redirections, ancien CV en 410 + noindex, adresses courtes des pages métier) dans le bloc `server` HTTPS existant, en remplaçant son ancien `location /`. Conserver les directives TLS et les éventuelles autres règles nécessaires au serveur. Ne pas ajouter une redirection générale de `/index.html` : nginx peut utiliser ce fichier en interne pour servir la racine.
 
-Après publication des changements dans le dépôt distant, sur le serveur :
+Après publication des changements dans le dépôt distant, sur le serveur (Node 22 obligatoire, voir `.nvmrc`) :
 
 ```sh
 cd /var/www/xaviertrouche
-git pull
-npm install
+node -v
+git pull --ff-only
+rm -rf node_modules/.vite dist
+npm ci
 npm run build
 npm test
 ```
+
+- `npm ci` (et non `npm install`) installe exactement `package-lock.json` sans le modifier, ce qui évite qu'un `git pull` suivant soit bloqué.
+- Le `.npmrc` du dépôt désactive les scripts d'installation (`ignore-scripts=true`) : esbuild et @swc/core reçoivent leur binaire natif par leurs paquets optionnels, aucune autorisation de script n'est nécessaire. Ne pas installer avec `--omit=optional`.
+- Le prérendu et les tests chargent Vite sans scan des dépendances ni surveillance des fichiers (`scripts/vite-ssr.mjs`) : l'erreur « The server is being restarted or closed. Request is outdated [plugin vite:dep-scan] » ne doit plus apparaître.
 
 Après modification de la configuration du serveur, vérifier puis recharger le service réellement utilisé :
 

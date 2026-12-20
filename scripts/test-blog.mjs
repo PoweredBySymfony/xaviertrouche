@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createServer } from 'vite';
+import { createSsrServer } from './vite-ssr.mjs';
 import { createBlogStore, isAllowedRequest } from './blog-admin.mjs';
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const vite = await createSsrServer();
 const dir = await mkdtemp(path.join(tmpdir(), 'blog-'));
 try {
   const format = await vite.ssrLoadModule('/src/lib/blogFormat.ts');

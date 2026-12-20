@@ -1,4 +1,4 @@
-import { createServer } from 'vite';
+import { createSsrServer } from './vite-ssr.mjs';
 import { renderToString } from 'react-dom/server';
 import React from 'react';
 import { StaticRouter } from 'react-router-dom';
@@ -6,7 +6,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const vite = await createSsrServer();
 try {
   const { default: App } = await vite.ssrLoadModule('/src/App.tsx');
   const { pages, siteUrl, structuredData } = await vite.ssrLoadModule('/src/data/seo.ts');
