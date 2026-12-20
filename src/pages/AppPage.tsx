@@ -21,6 +21,7 @@ import {
 import { Header } from "@/components/Header";
 import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
+import { RelatedArticles } from "@/components/RelatedArticles";
 import { Reveal } from "@/components/Reveal";
 import { PhoneFrame } from "@/components/apps/PhoneFrame";
 import { AppVideo } from "@/components/apps/AppVideo";
@@ -361,6 +362,7 @@ export const AppPage = ({ app }: { app: AppCaseStudy }) => {
             </div>
           </section>
         </div>
+        <RelatedArticles />
       </main>
       <Footer />
       <AppLightbox app={app} shots={shots} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} />

@@ -3,11 +3,15 @@ import { realisations } from './realisations';
 import { caseStudies } from './experiences';
 import { profile } from './profile';
 import { metiers } from './metiers';
-import { blogPosts } from './blog';
+import { blogPosts, type BlogPost } from './blog';
 import { apps } from './apps';
+import { blogCategory as blogCategoryOf } from '@/lib/blogFormat';
 
 export const siteUrl = 'https://xaviertrouche.fr';
-type Page = { path: string; title: string; description: string; label: string; lastmod?: string };
+export type Page = { path: string; title: string; description: string; label: string; lastmod?: string; post?: BlogPost };
+export const ogImage = siteUrl + '/img/og-image.png';
+export const feedPath = '/blog/feed.xml';
+export const blogTitle = 'Blog — Xavier Trouche, chef de projet IT en Provence';
 
 // Résumés rédigés à partir des contenus publiés sur chaque page.
 const descriptions: Record<string, string> = {
@@ -54,8 +58,8 @@ export const pages: Page[] = [
   { path: '/contact/', label: 'Contact', title: "Contact — Xavier Trouche, chef de projet IT à Aix-en-Provence", description: "Contacter Xavier Trouche, chef de projet IT, Product Owner ou développeur full stack en Provence (Aix, Salon, Marseille) : e-mail, LinkedIn, GitHub et CV." },
   { path: '/apprentissage', label: 'Compétences du BUT', title: 'Compétences du BUT Informatique | Xavier Trouche', description: 'Découvrez les compétences du BUT Informatique de Xavier Trouche, illustrées par des projets de développement et des expériences professionnelles.' },
   // Blog : la liste n'existe qu'à partir du premier article publié ; brouillons exclus.
-  ...(blogPosts.length ? [{ path: '/blog/', label: 'Blog', title: 'Blog — Xavier Trouche, chef de projet IT en Provence', description: "Articles de Xavier Trouche, chef de projet IT en Provence, sur ses projets, ses expériences et sa formation : pilotage, produit et développement full stack." }] : []),
-  ...blogPosts.map(post => ({ path: post.path, label: post.title, title: `${post.title} | Xavier Trouche`, description: post.description, lastmod: [post.date, post.validated ?? post.date].sort().pop() })),
+  ...(blogPosts.length ? [{ path: '/blog/', label: 'Blog', title: blogTitle, description: "Articles de Xavier Trouche, chef de projet IT en Provence, sur ses projets, ses expériences et sa formation : pilotage, produit et développement full stack." }] : []),
+  ...blogPosts.map(post => ({ path: post.path, label: post.title, title: `${post.title} | Xavier Trouche`, description: post.description, lastmod: [post.date, post.validated ?? post.date].sort().pop(), post })),
   ...metiers.map(({ path, label, title, description }) => ({ path, label, title, description })),
   ...apps.map(app => ({ path: app.path, label: app.name, title: app.seoTitle, description: app.seoDescription })),
   ...projects.map(p => ({ path: `/project/${p.slug}`, label: p.title, title: `${p.title} | Xavier Trouche`, description: descriptions[p.slug] })),
@@ -63,10 +67,80 @@ export const pages: Page[] = [
   ...realisations.map(p => ({ path: `/realisation/${p.slug}`, label: p.title, title: caseTitles[p.slug], description: descriptions[p.slug] })),
 ];
 
+// Une seule entité Person, reliée à ses profils externes, reprise par toutes les pages (accueil, contact, articles).
+export const personId = siteUrl + '/#person';
+export const person = {
+  '@type': 'Person',
+  '@id': personId,
+  name: profile.name,
+  url: siteUrl + '/',
+  image: siteUrl + profile.photoUrl,
+  jobTitle: 'Chef de projet IT',
+  description: 'Chef de projet IT au profil technique en Provence : pilotage de projets SI, Product Owner, PMO et développement full stack.',
+  address: { '@type': 'PostalAddress', addressRegion: "Provence-Alpes-Côte d'Azur", addressCountry: 'FR' },
+  sameAs: [profile.linkedinUrl, profile.githubUrl, profile.maltUrl],
+};
+
+const breadcrumb = (items: { name: string; path: string }[]) => ({
+  '@type': 'BreadcrumbList',
+  itemListElement: items.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: siteUrl + item.path })),
+});
+
 export function structuredData(page: Page) {
-  if (page.path === '/') return { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: profile.name, jobTitle: profile.title, url: siteUrl + '/', sameAs: [profile.linkedinUrl, profile.githubUrl] } };
-  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
-    { '@type': 'ListItem', position: 1, name: 'Accueil', item: siteUrl + '/' },
-    { '@type': 'ListItem', position: 2, name: page.label, item: siteUrl + page.path },
-  ] };
+  const url = siteUrl + page.path;
+  const home = { name: 'Accueil', path: '/' };
+  const graph: object[] = [];
+  if (page.path === '/' || page.path === '/contact/') {
+    graph.push({ '@type': 'ProfilePage', '@id': url + '#page', url, name: page.title, description: page.description, inLanguage: 'fr-FR', mainEntity: { '@id': personId } }, person);
+  }
+  if (page.post) {
+    const post = page.post;
+    graph.push({
+      '@type': 'BlogPosting',
+      '@id': url + '#article',
+      headline: post.title,
+      description: post.description,
+      url,
+      mainEntityOfPage: url,
+      image: ogImage,
+      inLanguage: 'fr-FR',
+      datePublished: post.date,
+      dateModified: [post.date, post.validated ?? post.date].sort().pop(),
+      wordCount: post.words,
+      articleSection: blogCategoryOf(post),
+      about: post.related.map(item => ({ '@type': 'WebPage', name: item.label, url: siteUrl + item.path })),
+      author: { '@id': personId },
+      publisher: { '@id': personId },
+    }, person, breadcrumb([home, { name: 'Blog', path: '/blog/' }, { name: post.title, path: page.path }]));
+  } else if (page.path !== '/') {
+    graph.push(breadcrumb([home, { name: page.label, path: page.path }]));
+  }
+  return { '@context': 'https://schema.org', '@graph': graph };
+}
+
+const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const rfc822 = (date: string) => new Date(`${date}T08:00:00Z`).toUTCString();
+
+/** Flux RSS 2.0 des articles publiés (du plus récent au plus ancien). */
+export function blogFeed(posts: BlogPost[]) {
+  const items = posts.map(post => `    <item>
+      <title>${xml(post.title)}</title>
+      <link>${siteUrl}${post.path}</link>
+      <guid isPermaLink="true">${siteUrl}${post.path}</guid>
+      <pubDate>${rfc822(post.date)}</pubDate>
+      <category>${xml(blogCategoryOf(post))}</category>
+      <description>${xml(post.description)}</description>
+    </item>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>${xml(blogTitle)}</title>
+    <link>${siteUrl}/blog/</link>
+    <atom:link href="${siteUrl}${feedPath}" rel="self" type="application/rss+xml" />
+    <description>Articles de Xavier Trouche sur ses projets, ses expériences et sa formation.</description>
+    <language>fr-FR</language>
+${posts[0] ? `    <lastBuildDate>${rfc822([posts[0].date, posts[0].validated ?? posts[0].date].sort().pop()!)}</lastBuildDate>\n` : ''}${items}
+  </channel>
+</rss>
+`;
 }

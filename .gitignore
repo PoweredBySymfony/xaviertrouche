@@ -29,3 +29,7 @@ kit-portfolio-complet/
 # Dossiers de captures d'origine des applications (non publiés : seuls les visuels optimisés de public/ partent)
 vity-scan-captures/
 vity-parcel-captures/
+
+# Brouillons du blog : personnels, jamais commités (dépôt public). Seul le dossier est suivi.
+content/blog/drafts/*
+!content/blog/drafts/.gitkeep

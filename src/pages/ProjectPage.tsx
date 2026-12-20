@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Github, ListChecks, Target, Wrench } from "luc
 import { Header } from "@/components/Header";
 import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
+import { RelatedArticles } from "@/components/RelatedArticles";
 import { projects } from "@/data/projects";
 import NotFound from "./NotFound";
 
@@ -138,6 +139,7 @@ const ProjectPage = () => {
             )}
           </div>
         </div>
+        <RelatedArticles />
       </main>
       <Footer />
     </div>

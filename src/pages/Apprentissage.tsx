@@ -1,6 +1,7 @@
 import { Reveal } from "@/components/Reveal";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { RelatedArticles } from "@/components/RelatedArticles";
 import { Code2, Cpu, Server, Database, Users, Briefcase, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -236,6 +237,7 @@ const Apprentissage = () => {
             ))}
           </div>
         </div>
+        <RelatedArticles />
       </main>
       <Footer />
     </div>

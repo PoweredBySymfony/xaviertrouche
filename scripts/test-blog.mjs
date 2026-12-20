@@ -31,6 +31,37 @@ try {
   assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('formation:but-informatique', 'formation:inconnue')), /inconnu/);
   assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('date:', 'status: published\ndate:')), /Métadonnée invalide/);
 
+  assert.equal(post.readingMinutes, 1);
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('Introduction.', '[À compléter avec les réponses de Xavier]')), /Repère de brouillon/, 'Brouillon préparé non complété : publication refusée');
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('Introduction.', '[NOTE DE TRAVAIL] Requête visée')), /Repère de brouillon/);
+  assert.equal(format.blogCategory(post), 'Projet');
+  assert.equal(format.blogCategory(parseBlogPost('/content/blog/exemple.md', article.replace('realisation:certificats-reseau, ', ''))), 'Formation');
+  assert.deepEqual(format.postsRelatedTo([post], '/realisation/certificats-reseau/'), [post], 'Lien retour depuis la page liée');
+  assert.deepEqual(format.postsRelatedTo([post], '/realisation/portail-wifi-public'), []);
+
+  // Données structurées et flux RSS d'un article publié.
+  const seo = await vite.ssrLoadModule('/src/data/seo.ts');
+  const page = { path: post.path, label: post.title, title: `${post.title} | Xavier Trouche`, description: post.description, lastmod: post.validated, post };
+  const data = JSON.parse(JSON.stringify(seo.structuredData(page)));
+  const byType = Object.fromEntries(data['@graph'].map(item => [item['@type'], item]));
+  assert.equal(byType.BlogPosting.headline, post.title);
+  assert.equal(byType.BlogPosting.datePublished, '2027-01-15');
+  assert.equal(byType.BlogPosting.dateModified, '2027-01-16');
+  assert.equal(byType.BlogPosting.author['@id'], byType.Person['@id'], 'Auteur relié à la Person');
+  assert.equal(byType.Person.name, 'Xavier Trouche');
+  assert.equal(byType.Person.sameAs.length, 3);
+  assert.deepEqual(byType.BreadcrumbList.itemListElement.map(item => item.item), ['https://xaviertrouche.fr/', 'https://xaviertrouche.fr/blog/', 'https://xaviertrouche.fr/blog/exemple/']);
+  const feed = seo.blogFeed([post]);
+  assert.match(feed, /<link>https:\/\/xaviertrouche\.fr\/blog\/exemple\/<\/link>/);
+  assert.match(feed, /<pubDate>Fri, 15 Jan 2027 08:00:00 GMT<\/pubDate>/);
+  assert.match(feed, /<category>Projet<\/category>/);
+
+  // Brouillons préparés de content/blog/drafts/ : valides comme brouillons, jamais publiables en l'état.
+  for (const name of (await readdir('content/blog/drafts').catch(() => [])).filter(name => name.endsWith('.md'))) {
+    const source = await readFile(path.join('content/blog/drafts', name), 'utf8');
+    assert.equal(parseBlogPost(`/content/blog/drafts/${name}`, source).status, 'draft', name);
+  }
+
   // Brouillons : règles allégées, jamais validés.
   const draft = parseBlogPost('/content/blog/drafts/exemple.md', `---\ntitle: Brouillon\ndate: 2027-01-15\nrelated: experience:nocika\n---\n`);
   assert.equal(draft.status, 'draft');

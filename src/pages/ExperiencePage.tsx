@@ -16,6 +16,7 @@ import {
 import { Header } from "@/components/Header";
 import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
+import { RelatedArticles } from "@/components/RelatedArticles";
 import { caseStudyBySlug } from "@/data/experiences";
 import { realisationsForPeriod } from "@/data/realisations";
 import { RealisationCard } from "@/components/RealisationCard";
@@ -157,6 +158,7 @@ const ExperiencePage = () => {
             )}
           </div>
         </div>
+        <RelatedArticles />
       </main>
       <Footer />
     </div>

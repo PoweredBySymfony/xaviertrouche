@@ -13,9 +13,18 @@ Modifier un article publié le fait repasser en brouillon : il doit être revali
 
 L'admin et son API (`/__blog-admin/api/posts`) n'existent qu'avec le serveur de développement : rien n'est déployé. L'API refuse les requêtes qui ne viennent pas de la machine locale (`localhost`) ou de la page d'admin elle-même.
 
+## Ce qui est généré pour un article publié
+
+- Page `/blog/mon-sujet/` : fil d'Ariane, catégorie (Projet, Expérience ou Formation, d'après le premier contenu lié), date, temps de lecture, auteur, liens vers les contenus liés, CV et contact.
+- Balises : canonical, Open Graph `article` (dates de publication et de modification), Twitter Card, JSON-LD `BlogPosting` dont l'auteur est la `Person` Xavier Trouche (mêmes `sameAs` LinkedIn, GitHub, Malt que l'accueil) et `BreadcrumbList`.
+- Lien retour « Article sur ce sujet » sur chaque page liée (étude de cas, expérience, formation, projet, application).
+- Page `/blog/`, flux RSS `/blog/feed.xml` (déclaré dans le `<head>` de toutes les pages) et entrée du sitemap avec `lastmod` = date de validation : rien de tout cela n'existe avant le premier article publié.
+
 ## Règles vérifiées au build
 
-- Les brouillons (`content/blog/drafts/`) ne sont jamais importés : ils n'apparaissent ni sur le site, ni dans le JavaScript, ni dans le sitemap. Attention : s'ils sont commités, ils restent visibles dans le dépôt Git.
+- Les brouillons (`content/blog/drafts/`) ne sont jamais importés : ils n'apparaissent ni sur le site, ni dans le JavaScript, ni dans le sitemap. Le dépôt étant public, ils sont ignorés par Git (`.gitignore`) : ils restent sur la machine de Xavier, seul l'article validé (`content/blog/*.md`) est commité. `npm test` échoue si un brouillon est suivi par Git.
+- Les brouillons préparés contiennent des repères `[NOTE DE TRAVAIL]` et `[À COMPLÉTER …]` : tant qu'il en reste un, la publication est refusée.
+- Titre de 90 caractères au plus (la page affiche « Titre | Xavier Trouche »).
 - Un fichier de `content/blog/` sans `validated` fait échouer le build.
 - `related` : liste de clés `type:slug` séparées par des virgules, parmi `realisation:`, `experience:`, `formation:`, `project:` et `app:` (liste complète dans l'admin, définie dans `src/lib/blogFormat.ts` ; formations dans `src/data/formations.ts`).
 - Pas de H1 dans le texte (le titre est le H1), sections en `##`, pas de HTML brut, liens commençant par `/`, `#`, `https:`, `http:` ou `mailto:`.

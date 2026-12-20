@@ -40,3 +40,15 @@ curl -sI https://xaviertrouche.fr/contact/                   # 200
 ```
 
 Puis, dans Bing Webmaster Tools : soumettre à nouveau le sitemap et demander la suppression de l'URL `/assets/CV_Master.pdf` (outil « Bloquer des URL ») pour accélérer sa sortie de l'index.
+
+## IndexNow (Bing) après déploiement
+
+Le fichier de clé `/999a4bf03eb8ed8cd7b71fc666622c0c.txt` est publié avec le site (clé publique par conception). Après un déploiement qui ajoute ou modifie des pages, depuis le serveur ou un poste ayant le build :
+
+```sh
+curl -s https://xaviertrouche.fr/999a4bf03eb8ed8cd7b71fc666622c0c.txt   # doit afficher la clé
+node scripts/indexnow.mjs          # aperçu : liste des URL du sitemap, rien n'est envoyé
+node scripts/indexnow.mjs --send   # envoi à api.indexnow.org (réponse 200 ou 202)
+```
+
+Ne pas relancer l'envoi en boucle : une fois par déploiement utile suffit.

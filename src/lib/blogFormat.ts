@@ -13,7 +13,7 @@ import { formations } from '@/data/formations';
 export type BlogStatus = 'draft' | 'published';
 export type RelatedLink = { key: string; type: string; label: string; path: string };
 export type BlogFields = { title: string; description: string; date: string; related: string[]; validated?: string };
-export type BlogPost = Omit<BlogFields, 'related'> & { slug: string; path: string; status: BlogStatus; related: RelatedLink[]; html: string };
+export type BlogPost = Omit<BlogFields, 'related'> & { slug: string; path: string; status: BlogStatus; related: RelatedLink[]; html: string; words: number; readingMinutes: number };
 
 export const relatedTypes = {
   realisation: "Étude de cas",
@@ -31,6 +31,19 @@ export const relatedOptions: RelatedLink[] = [
   ...projects.map(p => ({ key: `project:${p.slug}`, type: 'project', label: p.title, path: `/project/${p.slug}` })),
   ...apps.map(a => ({ key: `app:${a.slug}`, type: 'app', label: a.name, path: a.path })),
 ];
+// Catégorie affichée sur /blog/, déduite du premier contenu lié.
+const categories: Record<string, string> = { realisation: 'Projet', app: 'Projet', project: 'Projet', experience: 'Expérience', formation: 'Formation' };
+export const blogCategory = (post: Pick<BlogPost, 'related'>) => categories[post.related[0]?.type] ?? 'Projet';
+
+/** Articles rattachés à une page du portfolio (lien retour depuis la page du projet, de l'expérience ou de la formation). */
+export const postsRelatedTo = <T extends Pick<BlogPost, 'related'>>(posts: T[], pathname: string) => {
+  const normalize = (value: string) => value.replace(/\/+$/, '').toLowerCase() || '/';
+  return posts.filter(post => post.related.some(item => normalize(item.path) === normalize(pathname)));
+};
+
+// Repères laissés dans les brouillons préparés : un article qui en contient encore ne peut pas être publié.
+export const DRAFT_MARKERS = ['[À COMPLÉTER', '[NOTE DE TRAVAIL'];
+
 const relatedByKey = new Map(relatedOptions.map(option => [option.key, option]));
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -71,6 +84,9 @@ export function parseBlogPost(filename: string, source: string): BlogPost {
     if (!isDate(validated)) throw new Error(`Article publié sans date de validation par Xavier : ${filename}`);
     if (!body.trim()) throw new Error(`Article publié sans contenu : ${filename}`);
     if (description.length < 140 || description.length > 160) throw new Error(`Description attendue entre 140 et 160 caractères : ${filename}`);
+    if (title.length > 90) throw new Error(`Titre trop long (90 caractères au plus) : ${filename}`);
+    const marker = DRAFT_MARKERS.find(item => body.toUpperCase().includes(item));
+    if (marker) throw new Error(`Repère de brouillon « ${marker}… » encore présent : ${filename}`);
   } else if (validated) throw new Error(`Un brouillon ne peut pas être validé : ${filename}`);
   let previousHeading = 1;
   const tokens = marked.lexer(body);
@@ -82,7 +98,8 @@ export function parseBlogPost(filename: string, source: string): BlogPost {
     }
     if ((token.type === 'link' || token.type === 'image') && !/^(?:https?:|mailto:|\/|#)/i.test(token.href)) throw new Error(`Lien invalide : ${filename}`);
   });
-  return { slug, path: `/blog/${slug}/`, title, description, date, status, ...(validated ? { validated } : {}), related, html: marked.parser(tokens) };
+  const words = body.replace(/[#>*_`[\]()!-]/g, ' ').split(/\s+/).filter(Boolean).length;
+  return { slug, path: `/blog/${slug}/`, title, description, date, status, ...(validated ? { validated } : {}), related, html: marked.parser(tokens), words, readingMinutes: Math.max(1, Math.round(words / 200)) };
 }
 
 /** Écrit un fichier d'article ; le résultat est relu par parseBlogPost avant d'être enregistré. */

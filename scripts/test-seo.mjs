@@ -1,10 +1,16 @@
 import { access, readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { INDEXNOW_KEY } from './indexnow.mjs';
 
 const origin = 'https://xaviertrouche.fr';
 const sitemap = await readFile('dist/sitemap.xml', 'utf8');
-const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)].map(m => m[1]);
+const entries = [...sitemap.matchAll(/<loc>(.*?)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)];
+const urls = entries.map(m => m[1]);
+assert.equal(entries.length, (sitemap.match(/<url>/g) ?? []).length, 'Chaque URL du sitemap doit avoir un lastmod');
+const today = new Date().toISOString().slice(0, 10);
+for (const [, url, lastmod] of entries) assert.ok(lastmod <= today && lastmod >= '2022-01-01', `${url} : lastmod invalide (${lastmod})`);
 assert.ok(urls.length > 1, 'Le sitemap doit contenir les pages publiques');
 assert.equal(new Set(urls).size, urls.length, 'Les URL du sitemap doivent être uniques');
 const metierDescriptions = new Map([
@@ -41,9 +47,62 @@ for (const url of urls) {
   const headings = [...html.matchAll(/<h([1-6])(?:\s|>)/g)].map(match => Number(match[1]));
   assert.equal(headings.filter(level => level === 1).length, 1, `${url} : un seul H1 attendu`);
   assert.ok(headings.every((level, index) => index === 0 || level <= headings[index - 1] + 1), `${url} : saut de niveaux de titres`);
+  // Open Graph et Twitter Card : URL absolues du domaine.
+  const property = name => html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1];
+  assert.equal(property('og:url'), url, `${url} : og:url incorrecte`);
+  assert.equal(property('og:title'), title, `${url} : og:title incorrect`);
+  assert.ok(property('og:image')?.startsWith(origin + '/') && property('twitter:image')?.startsWith(origin + '/'), `${url} : image Open Graph absolue attendue`);
+  assert.equal(property('twitter:card'), 'summary_large_image', `${url} : Twitter Card attendue`);
+  // JSON-LD : JSON valide, Person unique reliée aux profils externes.
   const data = JSON.parse(html.match(/<script id="structured-data" type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? '{}');
-  assert.equal(data['@type'], url === origin + '/' ? 'ProfilePage' : 'BreadcrumbList');
+  assert.equal(data['@context'], 'https://schema.org', `${url} : JSON-LD attendu`);
+  const graph = data['@graph'] ?? [];
+  const types = graph.map(item => item['@type']);
+  const pathname = new URL(url).pathname;
+  if (pathname === '/' || pathname === '/contact/') {
+    assert.ok(types.includes('ProfilePage') && types.includes('Person'), `${url} : ProfilePage et Person attendus`);
+    const personData = graph.find(item => item['@type'] === 'Person');
+    assert.equal(personData.name, 'Xavier Trouche');
+    assert.equal(personData.url, origin + '/');
+    assert.match(personData.jobTitle, /chef de projet IT/i);
+    assert.deepEqual(personData.sameAs, ['https://www.linkedin.com/in/xavier-trouche-918353218/', 'https://github.com/BakaAsta', 'https://www.malt.fr/profile/xaviertrouche'], `${url} : sameAs attendus`);
+    assert.equal(graph.find(item => item['@type'] === 'ProfilePage').mainEntity['@id'], personData['@id']);
+  }
+  if (pathname !== '/') assert.ok(types.includes('BreadcrumbList'), `${url} : fil d'Ariane JSON-LD attendu`);
+  for (const crumb of graph.filter(item => item['@type'] === 'BreadcrumbList').flatMap(item => item.itemListElement)) assert.ok(crumb.item.startsWith(origin + '/'), `${url} : fil d'Ariane avec URL absolues`);
+  if (/^\/blog\/[^/]+\/$/.test(pathname)) {
+    const article = graph.find(item => item['@type'] === 'BlogPosting');
+    assert.ok(article?.datePublished && article.author?.['@id'] === origin + '/#person' && types.includes('Person'), `${url} : BlogPosting avec auteur Xavier Trouche attendu`);
+    assert.equal(property('og:type'), 'article', `${url} : og:type article attendu`);
+  }
 }
+// Accueil : titre et description commencent par le nom.
+const homeHtml = await readFile('dist/index.html', 'utf8');
+assert.match(homeHtml, /<title>Xavier Trouche /, 'Accueil : le titre doit commencer par « Xavier Trouche »');
+assert.match(homeHtml, /<meta name="description" content="Xavier Trouche/, 'Accueil : la description doit commencer par « Xavier Trouche »');
+// Blog : /blog/ et le flux RSS n'existent qu'à partir du premier article publié.
+const hasBlog = urls.includes(origin + '/blog/');
+assert.equal(hasBlog, urls.some(url => /\/blog\/[^/]+\/$/.test(url)), '/blog/ seulement avec au moins un article publié');
+let feedExists = true;
+try { await access('dist/blog/feed.xml'); } catch { feedExists = false; }
+assert.equal(feedExists, hasBlog, 'Flux RSS seulement avec au moins un article publié');
+assert.equal(homeHtml.includes('application/rss+xml'), hasBlog, 'Flux RSS déclaré dans le head seulement avec des articles publiés');
+if (hasBlog) {
+  const feed = await readFile('dist/blog/feed.xml', 'utf8');
+  const feedLinks = [...feed.matchAll(/<link>(.*?)<\/link>/g)].map(match => match[1]).slice(1);
+  assert.deepEqual(feedLinks.sort(), urls.filter(url => /\/blog\/[^/]+\/$/.test(url)).sort(), 'Flux RSS : mêmes articles que le sitemap');
+}
+// Brouillons du blog : jamais suivis par git (dépôt public), jamais dans le build.
+assert.deepEqual(execFileSync('git', ['ls-files', 'content/blog/drafts'], { encoding: 'utf8' }).trim().split('\n'), ['content/blog/drafts/.gitkeep'], 'Aucun brouillon ne doit être commité');
+assert.equal(execFileSync('git', ['check-ignore', 'content/blog/drafts/exemple.md'], { encoding: 'utf8' }).trim(), 'content/blog/drafts/exemple.md', 'Brouillons ignorés par git');
+const draftNames = (await readdir('content/blog/drafts').catch(() => [])).filter(name => name.endsWith('.md')).map(name => name.slice(0, -3));
+const builtFiles = (await readdir('dist', { recursive: true })).filter(name => /\.(?:html|js|xml)$/.test(name));
+for (const name of builtFiles) {
+  const content = await readFile(path.join('dist', name), 'utf8');
+  for (const draft of draftNames) assert.ok(!content.includes(`/blog/${draft}`) && !content.includes('avec les réponses de Xavier'), `Brouillon « ${draft} » présent dans ${name}`);
+}
+// IndexNow : fichier de clé publié à la racine.
+assert.equal((await readFile(`dist/${INDEXNOW_KEY}.txt`, 'utf8')).trim(), INDEXNOW_KEY, 'Fichier de clé IndexNow attendu');
 // CV : un seul PDF lié, le CV à jour ; l'ancien CV est retiré (410 + noindex).
 const cvUrl = (await readFile('src/data/profile.ts', 'utf8')).match(/cvUrl: "([^"]+)"/)?.[1];
 assert.ok(cvUrl, 'cvUrl introuvable dans profile.ts');

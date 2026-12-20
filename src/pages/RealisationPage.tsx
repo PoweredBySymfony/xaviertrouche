@@ -17,6 +17,7 @@ import {
 import { Header } from "@/components/Header";
 import { ProfileLinks } from "@/components/ProfileLinks";
 import { Footer } from "@/components/Footer";
+import { RelatedArticles } from "@/components/RelatedArticles";
 import { Reveal } from "@/components/Reveal";
 import { ScreenGallery } from "@/components/mockups/ScreenGallery";
 import { galleries } from "@/components/mockups/registry";
@@ -212,6 +213,7 @@ const RealisationPage = () => {
             </Link>
           </nav>
         </div>
+        <RelatedArticles />
       </main>
       <Footer />
     </div>
