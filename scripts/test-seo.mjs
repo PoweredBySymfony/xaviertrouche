@@ -8,7 +8,7 @@ const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})
 assert.ok(urls.length > 1, 'Le sitemap doit contenir les pages publiques');
 assert.equal(new Set(urls).size, urls.length, 'Les URL du sitemap doivent être uniques');
 const metierDescriptions = new Map([
-  ['/chef-de-projet-it-aix-en-provence/', 'Xavier Trouche, chef de projet IT au profil technique en Provence. Pilotage de projets SI, coordination, cadrage et déploiement. Disponible en CDI en septembre 2027.'],
+  ['/chef-de-projet-it-aix-en-provence/', 'Xavier Trouche, chef de projet IT au profil technique à Aix-en-Provence. Pilotage de projets SI, coordination, cadrage et déploiement. CDI dès septembre 2027.'],
   ['/product-owner-pmo-aix-en-provence/', 'Product Owner et PMO au profil technique en Provence : cadrage, backlog, priorisation, indicateurs et coordination. Disponible en CDI en septembre 2027.'],
   ['/developpeur-full-stack-provence/', 'Développeur full stack en Provence : applications web, API, tableaux de bord et outils internes. Profil technique orienté produit et pilotage.'],
 ]);
@@ -26,7 +26,7 @@ for (const url of urls) {
   const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1];
   const decoded = description?.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   const expected = metierDescriptions.get(new URL(url).pathname);
-  assert.ok(title && decoded && (expected ? decoded === expected : decoded.length >= 140 && decoded.length <= 160), `${url} : titre ou description incorrects (${decoded?.length})`);
+  assert.ok(title && decoded && (!expected || decoded === expected) && decoded.length >= 140 && decoded.length <= 160, `${url} : titre ou description incorrects (${decoded?.length})`);
   assert.ok(!titles.has(title) && !descriptions.has(decoded), `${url} : métadonnées dupliquées`);
   titles.add(title); descriptions.add(decoded);
   if (targeted.test(new URL(url).pathname)) {

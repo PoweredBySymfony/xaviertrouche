@@ -3,7 +3,7 @@ export const metiers = [
     path: '/chef-de-projet-it-aix-en-provence/',
     label: 'Chef de projet IT à Aix-en-Provence',
     title: 'Chef de projet IT à Aix-en-Provence | Xavier Trouche',
-    description: 'Xavier Trouche, chef de projet IT au profil technique en Provence. Pilotage de projets SI, coordination, cadrage et déploiement. Disponible en CDI en septembre 2027.',
+    description: 'Xavier Trouche, chef de projet IT au profil technique à Aix-en-Provence. Pilotage de projets SI, coordination, cadrage et déploiement. CDI dès septembre 2027.',
     sections: [
       { heading: 'Mon parcours', paragraphs: [
         "Je suis Xavier Trouche, apprenti chef de projet au service informatique de l'ECIR et en cycle ingénierie à l'Institut G4 à Marseille. Mon parcours a commencé par le développement et le DevOps, avant d'évoluer vers le pilotage de projets informatiques : cadrage, coordination des acteurs, suivi d'avancement, déploiement et accompagnement des utilisateurs.",
