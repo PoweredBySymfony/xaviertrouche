@@ -12,6 +12,9 @@ import { createContext, loadFormat } from '../server/admin/context.mjs';
 import { backup, restore } from '../server/admin/cli.mjs';
 import { base32Encode, decrypt, encrypt, totpAt, totpCounter, verifyTotp, hashCode, checkCode, TOTP_STEP } from '../server/admin/security.mjs';
 import { createSessions, SESSION_IDLE_MS } from '../server/admin/sessions.mjs';
+import { createStateStore } from '../server/admin/storage.mjs';
+import { checkInstallation } from '../server/admin/preflight.mjs';
+import { symlink, unlink, lstat } from 'node:fs/promises';
 
 // ---------- Primitives ----------
 // RFC 6238, annexe B (SHA-1) : T=59 s -> 94287082, soit 287082 sur 6 chiffres.
@@ -31,6 +34,37 @@ assert.ok(checkCode('abcd-efgh-jk', hashCode('ABCD-EFGH-JK')) && !checkCode('ABC
   const { token } = sessions.create({ email: 'a', stage: 'full' });
   t += SESSION_IDLE_MS + 1;
   assert.equal(sessions.get(token), null, 'Session expirée après inactivité');
+}
+{
+  // Bug du 21 décembre : une session de travail normale tient plusieurs heures sans activité.
+  let t = 0;
+  const sessions = createSessions({ now: () => t });
+  const { token } = sessions.create({ email: 'a', stage: 'full' });
+  t += 3 * 60 * 60 * 1000;
+  assert.ok(sessions.get(token), "Session encore valide après 3 h d'inactivité");
+}
+{
+  // Sessions persistées : un redémarrage du service ne déconnecte plus ; jamais le jeton en clair.
+  const dir = await mkdtemp(path.join(tmpdir(), 'sessions-'));
+  const file = path.join(dir, 'sessions.json');
+  const first = createSessions({ file, allowedEmails: ['a@x.fr'] });
+  const { token } = first.create({ email: 'a@x.fr', stage: 'full' });
+  first.create({ email: 'a@x.fr', stage: 'mfa' });
+  await first.flush();
+  const saved = await readFile(file, 'utf8');
+  assert.ok(!saved.includes(token), 'Jeton jamais écrit sur disque');
+  assert.equal(JSON.parse(saved).sessions.length, 1, 'Étapes intermédiaires non persistées');
+  assert.ok(createSessions({ file, allowedEmails: ['a@x.fr'] }).get(token), 'Session retrouvée après redémarrage');
+  assert.equal(createSessions({ file, allowedEmails: ['b@x.fr'] }).get(token), null, 'Adresse retirée : session supprimée au redémarrage');
+  // État de l'admin : une écriture impossible donne une erreur explicite, sans rien changer en mémoire.
+  await mkdir(path.join(dir, 'donnees'));
+  const broken = await createStateStore(path.join(dir, 'donnees', 'state.json'));
+  await rm(path.join(dir, 'donnees'), { recursive: true });
+  await writeFile(path.join(dir, 'donnees'), ''); // le dossier de données devient inutilisable après le démarrage
+  await assert.rejects(broken.update('a@x.fr', account => { account.sub = 'x'; }), /Impossible d'enregistrer l'état de l'admin.*\((?:ENOTDIR|EEXIST)/);
+  assert.equal(broken.account('a@x.fr').sub, null, 'Échec d\'écriture : rien ne change en mémoire');
+  await assert.rejects(broken.update('a@x.fr', account => { account.sub = 'y'; }), /ENOTDIR|EEXIST/, 'Une erreur ne bloque pas la file : nouvel essai réel');
+  await rm(dir, { recursive: true, force: true });
 }
 
 // ---------- Environnement ----------
@@ -81,7 +115,8 @@ try {
   let now = Date.now();
   const clock = () => now;
   const tick = () => { now += TOTP_STEP * 1000; };
-  const context = await createContext(config, { format: await loadFormat(process.cwd()), clock });
+  const format = await loadFormat(process.cwd());
+  let context = await createContext(config, { format, clock });
   handler = context.handler;
 
   // Client HTTP avec cookies, sans suivi automatique des redirections.
@@ -144,6 +179,7 @@ try {
   // ---------- Premier accès : enrôlement Authenticator ----------
   const xavier = client();
   let response = await googleLogin(xavier);
+  assert.match(response.headers.getSetCookie().join('\n'), /xt_admin=[^;]+; Path=\/; HttpOnly; SameSite=Lax/, 'Cookie de session SameSite=Lax (ouverture depuis un lien externe)');
   assert.equal(response.status, 200);
   assert.match(response.text, /http-equiv="refresh" content="0;url=\/admin\/2fa"/);
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
@@ -215,7 +251,8 @@ try {
   const coverPath = response.text.match(/name="cover" value="(\/blog\/img\/[^"]+)"/)[1];
   assert.match(coverPath, /^\/blog\/img\/piloter-un-pim-[a-z0-9]+\.png$/);
   assert.equal((await xavier.request(`/admin/media/${coverPath.split('/').pop()}`)).status, 200, 'Aperçu de la couverture');
-  assert.equal((await client().request(`/admin/media/${coverPath.split('/').pop()}`)).location, '/admin/?ok=expire', 'Images de brouillon non publiques');
+  assert.equal((await client().request(`/admin/media/${coverPath.split('/').pop()}`)).location, '/admin/', 'Images de brouillon non publiques');
+  assert.equal((await client().request('/admin/posts/piloter-un-pim')).location, '/admin/', 'Sans cookie : connexion, pas « session expirée »');
   // Second brouillon, jamais publié : ne doit apparaître nulle part sur le site.
   await xavier.request('/admin/posts', { method: 'POST', multipart: postForm({ ...article, slug: 'brouillon-secret', title: 'Sujet confidentiel en préparation', body: 'Texte confidentiel ZQX-SECRET.' }) });
 
@@ -290,6 +327,53 @@ try {
   assert.equal((await xavier.request('/admin/posts/piloter-un-pim')).status, 404);
   const releases = await context.publisher.list();
   assert.ok(releases.length <= config.keepReleases, 'Anciennes versions purgées');
+
+  // ---------- Scénario réel du 21 décembre : brouillon lié à deux contenus, pause, publication ----------
+  const simgame = {
+    _csrf: csrf, slug: 'simgame-p1-cadrer-avant-de-coder', title: 'SimGame P1 : cadrer avant de coder', date: today,
+    description: "Phase 1 de SimGame à l'Institut G4 : Xavier Trouche, PMO, raconte comment cadrer besoin, planning et rôles avant d'écrire la première ligne de code.",
+    related: ['realisation:simulation-pmo', 'formation:cycle-ingenieur-g4'],
+    body: "Introduction.\n\n## Cadrer d'abord\n\nLe planning et les comités ont précédé le code.",
+  };
+  assert.ok(simgame.description.length >= 140 && simgame.description.length <= 160, `${simgame.description.length}`);
+  response = await xavier.request('/admin/posts', { method: 'POST', multipart: postForm(simgame) });
+  assert.equal(response.location, '/admin/posts/simgame-p1-cadrer-avant-de-coder?ok=cree');
+  // Pause de 3 h pendant la relecture, puis redémarrage du service (corrections de droits, mise à jour…).
+  now += 3 * 60 * 60 * 1000;
+  await context.sessions.flush();
+  context = await createContext(config, { format, clock });
+  handler = context.handler;
+  response = await xavier.request('/admin/posts/simgame-p1-cadrer-avant-de-coder');
+  assert.equal(response.status, 200, 'Même session après 3 h et un redémarrage du service');
+  response = await xavier.request('/admin/posts/simgame-p1-cadrer-avant-de-coder/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/posts/simgame-p1-cadrer-avant-de-coder?ok=publie', response.text.match(/role="alert">([\s\S]*?)<\/p>/)?.[1]);
+  assert.match(await readFile(path.join(live, 'blog/index.html'), 'utf8'), /SimGame P1 : cadrer avant de coder/, '/blog/ liste l\'article');
+  assert.match(await readFile(path.join(live, 'blog/simgame-p1-cadrer-avant-de-coder/index.html'), 'utf8'), /"@type":"BlogPosting"/, 'Page de l\'article');
+  assert.match(await readFile(path.join(live, 'blog/feed.xml'), 'utf8'), /\/blog\/simgame-p1-cadrer-avant-de-coder\//, 'RSS');
+  for (const linked of ['realisation/simulation-pmo', 'experience/simgame-g4']) {
+    assert.match(await readFile(path.join(live, linked, 'index.html'), 'utf8'), /Article sur ce sujet[\s\S]*\/blog\/simgame-p1-cadrer-avant-de-coder\//, `Lien retour sur /${linked}`);
+  }
+
+  // ---------- Publication impossible : message explicite, jamais « Erreur interne » ----------
+  const isRoot = process.getuid?.() === 0;
+  const installationProblems = async () => (await checkInstallation(config)).filter(problem => !isRoot || !/tourne en root/.test(problem));
+  assert.deepEqual(await installationProblems(), [], 'Installation de test complète');
+  const target = await readlink(live);
+  await unlink(live);
+  await mkdir(live);
+  assert.ok((await installationProblems()).some(problem => /pas un lien symbolique|vrai dossier/.test(problem) || /lien symbolique créé par/.test(problem)), 'Vérification : current n\'est pas un lien');
+  assert.match((await xavier.request('/admin/')).text, /Installation incomplète[\s\S]*current est un vrai dossier/, 'Problème signalé sur le tableau de bord');
+  await xavier.request('/admin/posts', { method: 'POST', multipart: postForm({ ...simgame, slug: 'echec-de-bascule', title: 'Article dont la bascule échoue', description: "Article de test dont la mise en ligne échoue volontairement : la cause doit s'afficher clairement dans l'admin, sans erreur interne ni site modifié." }) });
+  response = await xavier.request('/admin/posts/echec-de-bascule/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.status, 409);
+  assert.doesNotMatch(response.text, /Erreur interne/);
+  assert.match(response.text, /La publication a échoué, le site en ligne n&#39;a pas changé\. Cause : Bascule impossible : .*vrai dossier, pas un lien symbolique/);
+  assert.equal((await context.store.get('echec-de-bascule')).status, 'brouillon', 'Article resté brouillon');
+  assert.ok((await auditEvents()).includes('publication_echec'));
+  await rm(live, { recursive: true });
+  await symlink(target, live);
+  assert.ok((await lstat(live)).isSymbolicLink());
+  await xavier.request('/admin/posts/echec-de-bascule/delete', { method: 'POST', form: { _csrf: csrf, confirm: 'echec-de-bascule', code: code() } });
 
   // ---------- Sauvegarde et restauration ----------
   const archive = await backup(config);

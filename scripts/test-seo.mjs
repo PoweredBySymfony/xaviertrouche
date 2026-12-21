@@ -96,8 +96,14 @@ if (hasBlog) {
   assert.deepEqual(feedLinks.sort(), urls.filter(url => /\/blog\/[^/]+\/$/.test(url)).sort(), 'Flux RSS : mêmes articles que le sitemap');
 }
 // Brouillons du blog : jamais suivis par git (dépôt public), jamais dans le build.
-assert.deepEqual(execFileSync('git', ['ls-files', 'content/blog/drafts'], { encoding: 'utf8' }).trim().split('\n'), ['content/blog/drafts/.gitkeep'], 'Aucun brouillon ne doit être commité');
-assert.equal(execFileSync('git', ['check-ignore', 'content/blog/drafts/exemple.md'], { encoding: 'utf8' }).trim(), 'content/blog/drafts/exemple.md', 'Brouillons ignorés par git');
+// Contrôles Git du dépôt : obligatoires en local (npm test). Lors d'une mise en ligne (OUT_DIR), un Git
+// inutilisable sur le serveur ne bloque pas la publication ; l'absence de brouillons dans le build reste vérifiée.
+let gitAvailable = true;
+try { execFileSync('git', ['rev-parse', '--is-inside-work-tree'], { stdio: 'ignore' }); } catch { gitAvailable = false; }
+if (gitAvailable || !process.env.OUT_DIR) {
+  assert.deepEqual(execFileSync('git', ['ls-files', 'content/blog/drafts'], { encoding: 'utf8' }).trim().split('\n'), ['content/blog/drafts/.gitkeep'], 'Aucun brouillon ne doit être commité');
+  assert.equal(execFileSync('git', ['check-ignore', 'content/blog/drafts/exemple.md'], { encoding: 'utf8' }).trim(), 'content/blog/drafts/exemple.md', 'Brouillons ignorés par git');
+} else console.warn('Git indisponible : contrôles du dépôt ignorés pour cette mise en ligne.');
 // Brouillons du dépôt local et du dossier d'articles utilisé pour ce build (BLOG_DIR, admin en ligne).
 const draftDirs = [...new Set(['content/blog/drafts', path.join(blogDir(), 'drafts')])];
 const draftNames = [];

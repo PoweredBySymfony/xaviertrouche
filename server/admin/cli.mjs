@@ -11,6 +11,7 @@
 // restore et reset-2fa modifient l'état que le service garde en mémoire : arrêter le service avant
 // (systemctl stop xaviertrouche-admin), le redémarrer après.
 //   generate-key           affiche une clé ADMIN_ENCRYPTION_KEY neuve (32 octets, base64)
+//   check                  vérifie l'installation (droits d'écriture, lien current, Vite, Git) ; code de sortie 1 si problème
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
@@ -18,6 +19,7 @@ import path from 'node:path';
 import { loadConfig } from './config.mjs';
 import { createPublisher } from './publisher.mjs';
 import { createAudit, createStateStore } from './storage.mjs';
+import { checkInstallation } from './preflight.mjs';
 
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 
@@ -38,7 +40,7 @@ export async function backup(config, target = config.backupsDir, { keep = 30 } =
 /** Restauration : sauvegarde de sécurité de l'état actuel, puis extraction (posts/ remplacé en entier). */
 export async function restore(config, archive) {
   await stat(archive);
-  const listing = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  const listing = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
   if (listing.some(entry => entry.startsWith('/') || entry.split('/').includes('..'))) throw new Error('Archive refusée : chemins hors du dossier de données.');
   const safety = await backup(config, config.backupsDir, { keep: 1000 });
   await rm(config.postsDir, { recursive: true, force: true });
@@ -46,7 +48,14 @@ export async function restore(config, archive) {
   return safety;
 }
 
+// Commandes qui écrivent dans les données ou le site : jamais en root (fichiers créés inaccessibles ensuite
+// au service xt-blog). Lancer avec : sudo -u xt-blog node server/admin/cli.mjs <commande>
+const WRITES = new Set(['deploy', 'rollback', 'backup', 'restore', 'reset-2fa']);
+
 async function main([command, argument]) {
+  if (WRITES.has(command) && process.getuid?.() === 0 && process.env.ADMIN_ALLOW_ROOT !== '1') {
+    throw new Error(`Refus de lancer « ${command} » en root : les fichiers créés appartiendraient à root et le service ne pourrait plus les modifier.\nUtiliser : sudo -u xt-blog node server/admin/cli.mjs ${command}${argument ? ` ${argument}` : ''}`);
+  }
   const config = loadConfig(process.env, { auth: false });
   const audit = createAudit(config.auditFile);
   switch (command) {
@@ -75,8 +84,15 @@ async function main([command, argument]) {
       break;
     }
     case 'generate-key': console.log(randomBytes(32).toString('base64')); break;
+    case 'check': {
+      const problems = await checkInstallation(config);
+      if (!problems.length) console.log('Installation prête : droits, lien current, Vite et Git vérifiés.');
+      for (const problem of problems) console.log(`✗ ${problem}`);
+      process.exitCode = problems.length ? 1 : 0;
+      break;
+    }
     default:
-      console.log('Commandes : deploy, rollback, releases, backup [dossier], restore <archive>, reset-2fa <e-mail>, generate-key');
+      console.log('Commandes : deploy, rollback, releases, backup [dossier], restore <archive>, reset-2fa <e-mail>, generate-key, check');
       process.exitCode = command ? 1 : 0;
   }
 }

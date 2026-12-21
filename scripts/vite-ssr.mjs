@@ -5,9 +5,13 @@ import { createServer } from 'vite';
 //   inutile ici ; sur un serveur lent, ce scan tournait encore à la fermeture et échouait avec
 //   « The server is being restarted or closed. Request is outdated ».
 // - watch: null et hmr: false : aucun observateur de fichiers ni redémarrage pendant le build.
+// - configLoader « runner » : la configuration est chargée sans fichier temporaire dans
+//   node_modules/.vite-temp (droits d'écriture inutiles sur node_modules pour l'admin en ligne).
+//   Le cache de Vite suit VITE_CACHE_DIR (voir vite.config.ts).
 export function createSsrServer() {
   return createServer({
     configFile: 'vite.config.ts',
+    configLoader: 'runner',
     appType: 'custom',
     logLevel: 'error',
     clearScreen: false,

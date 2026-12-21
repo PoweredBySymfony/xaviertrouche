@@ -6,6 +6,7 @@ import qrcode from 'qrcode-generator';
 import { AuthRefused } from './google.mjs';
 import { PostError } from './posts.mjs';
 import { PublishError } from './publisher.mjs';
+import { describeError } from './errors.mjs';
 import {
   checkCode, decrypt, encrypt, hashCode, isRecoveryCodeShape, newEmailCode, newRecoveryCodes, newTotpSecret, otpauthUri, safeEqual, verifyTotp,
 } from './security.mjs';
@@ -26,7 +27,13 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export function createAdminApp({ config, google, mailer, state, audit, sessions, limiter, store, publisher, format, clock = () => Date.now() }) {
+export function createAdminApp({ config, google, mailer, state, audit, sessions, limiter, store, publisher, format, clock = () => Date.now(), checkInstallation = async () => [] }) {
+  // Vérification de l'installation (droits, lien current, Git…) : résultat gardé 1 min, affiché sur le tableau de bord.
+  let installation = { at: 0, problems: [] };
+  const installationProblems = async () => {
+    if (clock() - installation.at > 60_000) installation = { at: clock(), problems: await checkInstallation().catch(error => [describeError(error)]) };
+    return installation.problems;
+  };
   const cookieName = config.cookieSecure ? '__Host-xt_admin' : 'xt_admin';
   const flowCookie = config.cookieSecure ? '__Host-xt_oauth' : 'xt_oauth';
   const flows = new Map(); // state OAuth -> { flow, expires }
@@ -52,7 +59,10 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
     response.end(body);
   };
   const redirect = (response, location, status = 303) => { response.statusCode = status; response.setHeader('Location', location); response.end(); };
-  const cookie = (name, value, { maxAge, sameSite = 'Strict' } = {}) =>
+  // SameSite=Lax : le cookie accompagne aussi l'ouverture de l'admin depuis un lien externe (chat, e-mail,
+  // favori synchronisé…). Avec Strict, une telle ouverture arrivait sans cookie et ressemblait à une
+  // session expirée. Les écritures restent protégées par le jeton CSRF et le contrôle d'origine.
+  const cookie = (name, value, { maxAge, sameSite = 'Lax' } = {}) =>
     `${name}=${value}; Path=/; HttpOnly; SameSite=${sameSite}${config.cookieSecure ? '; Secure' : ''}${maxAge !== undefined ? `; Max-Age=${maxAge}` : ''}`;
   const setSession = (response, token) => response.appendHeader('Set-Cookie', cookie(cookieName, token));
   const clearSession = response => response.appendHeader('Set-Cookie', cookie(cookieName, '', { maxAge: 0 }));
@@ -161,7 +171,7 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
   const formValues = view => ({ ...view.current.fields, related: (view.current.fields.related ?? '').split(',').map(key => key.trim()).filter(Boolean), body: view.current.body });
 
   async function renderDashboard(response, session, { notice, error, status = 200 } = {}) {
-    send(response, status, views.dashboardPage({ session, posts: await store.list(), releases: await publisher.list(), notice, error }));
+    send(response, status, views.dashboardPage({ session, posts: await store.list(), releases: await publisher.list(), problems: await installationProblems(), notice, error }));
   }
 
   async function renderPost(response, session, slug, { input, notice, error, status = 200 } = {}) {
@@ -178,11 +188,23 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
     send(response, status, views.enrollPage({ session, secret: session.pendingSecret, qrSvg: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }), error, reenroll: session.stage === 'full' }));
   }
 
-  /** Publication, dépublication, suppression : modification des fichiers puis mise en ligne ; tout est annulé si le build échoue. */
+  /**
+   * Publication, dépublication, suppression : modification des fichiers puis mise en ligne ; tout est
+   * remis en état si une étape échoue. Toute erreur ressort avec sa cause (PublishError ou PostError).
+   */
   async function changeAndDeploy(slug, change, { reason, by }) {
-    const restore = await store.snapshot(slug);
-    await change();
-    try { return await publisher.deploy({ reason: `${reason}:${slug}`, by }); } catch (error) { await restore(); throw error; }
+    let restore = null;
+    try {
+      restore = await store.snapshot(slug);
+      await change();
+      return await publisher.deploy({ reason: `${reason}:${slug}`, by });
+    } catch (error) {
+      let restoreFailure = '';
+      if (restore) await restore().catch(failure => { restoreFailure = ` Attention : l'article n'a pas pu être remis dans son état d'avant (${describeError(failure)}).`; });
+      if (error instanceof PostError && !restoreFailure) throw error;
+      const cause = error instanceof PublishError || error instanceof PostError ? error.message : `préparation de l'article impossible : ${describeError(error)}`;
+      throw new PublishError(cause + restoreFailure);
+    }
   }
 
   // ---------- Routage ----------
@@ -241,7 +263,7 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
 
       // --- Double authentification ---
       if (pathname === '/admin/2fa' || pathname.startsWith('/admin/2fa/')) {
-        if (!session) return redirect(response, '/admin/?ok=expire');
+        if (!session) return redirect(response, cookies[cookieName] ? '/admin/?ok=expire' : '/admin/');
         const account = accountOf(session);
         const emailBackup = account.emailBackup.enabled && mailer.configured;
         if (pathname === '/admin/2fa' && method === 'GET') {
@@ -336,7 +358,8 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
       // --- Tout le reste : session complète obligatoire ---
       if (!session) {
         if (pathname === '/admin/' && method === 'GET') return send(response, 200, views.loginPage({ notice }));
-        return redirect(response, '/admin/?ok=expire');
+        // « Session expirée » seulement si une session existait ; sinon simple invitation à se connecter.
+        return redirect(response, cookies[cookieName] ? '/admin/?ok=expire' : '/admin/');
       }
       if (session.stage !== 'full') return redirect(response, '/admin/2fa');
       const by = session.email;
@@ -439,9 +462,15 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
             return redirect(response, `/admin/posts/${slug}?ok=depublie`);
           } catch (error) {
             if (error instanceof PostError && error.status === 404) throw new HttpError(404, error.message);
-            if (!(error instanceof HttpError || error instanceof PostError || error instanceof PublishError)) throw error;
-            if (error instanceof PublishError) audit.log('publication_echec', { email: by, ip, slug, verb });
-            return renderPost(response, session, slug, { error: error.message, status: error.status ?? 409 });
+            // Jamais d'« Erreur interne » opaque : la cause est affichée sur la page de l'article et journalisée.
+            const known = error instanceof HttpError || error instanceof PostError || error instanceof PublishError || error.status;
+            const label = { publish: 'La publication', unpublish: 'La dépublication', delete: 'La suppression' }[verb] ?? "L'enregistrement";
+            const message = error instanceof PublishError || !known ? `${label} a échoué, le site en ligne n'a pas changé. Cause : ${error instanceof PublishError ? error.message : describeError(error)}` : error.message;
+            if (!(error instanceof HttpError)) {
+              audit.log('publication_echec', { email: by, ip, slug, verb: verb ?? 'enregistrer', error: message.slice(0, 500) });
+              if (!known) console.error(error);
+            }
+            return renderPost(response, session, slug, { error: message, status: error.status ?? (known ? 409 : 500) });
           }
         }
       }
@@ -455,10 +484,14 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
       }
       throw new HttpError(404, 'Page introuvable.');
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
-      if (status === 500) { console.error(error); audit.log('erreur', { ip, path: pathname, error: error.message }); }
+      const status = error instanceof HttpError ? error.status : error.status ?? 500;
+      // Toute session (y compris l'étape du code 2FA) appartient à une adresse Google autorisée et vérifiée.
+      const authenticated = Boolean(session);
+      if (!(error instanceof HttpError)) { console.error(error); audit.log('erreur', { ip, path: pathname, error: describeError(error).slice(0, 500) }); }
       if (response.headersSent) return response.end();
-      return send(response, status, views.page({ title: 'Erreur', session: session?.stage === 'full' ? session : null, error: status === 500 ? 'Erreur interne : voir le journal du service.' : error.message, body: views.html`<p><a href="/admin/">Retour</a></p>` }));
+      // Personne connectée : la cause exacte (droits, disque…) ; visiteur : message neutre, détail dans le journal.
+      const message = error instanceof HttpError ? error.message : authenticated ? `Erreur : ${describeError(error)}` : 'Erreur interne : voir le journal du service.';
+      return send(response, status, views.page({ title: 'Erreur', session: session?.stage === 'full' ? session : null, error: message, body: views.html`<p><a href="/admin/">Retour</a></p>` }));
     }
   };
 }
