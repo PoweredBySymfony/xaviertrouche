@@ -31,6 +31,21 @@ export async function createStateStore(file) {
   }
   // Une écriture à la fois. Une écriture en échec ne bloque pas les suivantes (file non « collante »).
   let queue = Promise.resolve();
+  const transaction = (email, change) => {
+    const run = async () => {
+      const next = structuredClone(state);
+      const account = next.accounts[email] ?? emptyAccount();
+      const result = change(account);
+      if (result === null || result === undefined || result === false) return null;
+      next.accounts[email] = account;
+      try { await writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n'); } catch (error) { throw new StorageError(`l'état de l'admin (${file})`, error); }
+      state = next;
+      return result;
+    };
+    const result = queue.then(run);
+    queue = result.catch(() => {});
+    return result;
+  };
   return {
     /** Compte d'une adresse autorisée (créé vide au besoin, non enregistré tant qu'il n'est pas modifié). */
     account(email) { return state.accounts[email] ?? emptyAccount(); },
@@ -39,20 +54,13 @@ export async function createStateStore(file) {
      * reprise en mémoire. Si l'écriture échoue, rien ne change (ni en mémoire ni sur disque) et
      * l'erreur indique la cause (droits, disque plein…).
      */
-    update(email, change) {
-      const run = async () => {
-        const next = structuredClone(state);
-        const account = next.accounts[email] ?? emptyAccount();
-        change(account);
-        next.accounts[email] = account;
-        try { await writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n'); } catch (error) { throw new StorageError(`l'état de l'admin (${file})`, error); }
-        state = next;
-        return account;
-      };
-      const result = queue.then(run);
-      queue = result.catch(() => {});
-      return result;
-    },
+    update(email, change) { return transaction(email, account => { change(account); return account; }); },
+    /**
+     * Vérification et consommation d'un code dans la même file que les écritures : `attempt` lit l'état
+     * le plus récent, et renvoie un résultat (code accepté, modifications à enregistrer) ou null (rien
+     * n'est écrit). Deux requêtes simultanées avec le même code ne peuvent donc pas l'utiliser toutes les deux.
+     */
+    consume(email, attempt) { return transaction(email, attempt); },
     flush: () => queue,
   };
 }

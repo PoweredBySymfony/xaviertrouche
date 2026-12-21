@@ -17,6 +17,8 @@ EnvironmentFile=/etc/xaviertrouche-admin.env
 ExecStart=/usr/bin/node server/admin/main.mjs
 Restart=on-failure
 RestartSec=5
+# Données privées (state.json, sessions…) : 0027. Les versions du site sont, elles, remises en
+# 755/644 par le code avant chaque bascule de « current » (lisibles par nginx / www-data).
 UMask=0027
 # Durcissement : le service n'écrit que dans le site (versions, lien current, cache Vite) et ses données.
 NoNewPrivileges=true

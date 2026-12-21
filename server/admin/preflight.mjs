@@ -8,6 +8,7 @@ import { access, lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describeError } from './errors.mjs';
+import { publicReadProblems } from './permissions.mjs';
 
 const run = promisify(execFile);
 
@@ -40,7 +41,15 @@ export async function checkInstallation(config) {
   await writableDir(path.dirname(config.currentLink), problems, 'Dossier du lien current');
   const current = await lstat(config.currentLink).catch(() => null);
   if (current && !current.isSymbolicLink()) problems.push(`${config.currentLink} est un vrai ${current.isDirectory() ? 'dossier' : 'fichier'} : ce doit être un lien symbolique créé par « npm run deploy ». Le renommer puis relancer le déploiement.`);
-  if (current?.isSymbolicLink()) await stat(config.currentLink).catch(() => problems.push(`${config.currentLink} pointe vers une version absente : relancer « npm run deploy ».`));
+  if (current?.isSymbolicLink()) {
+    const target = await stat(config.currentLink).catch(() => null);
+    if (!target) problems.push(`${config.currentLink} pointe vers une version absente : relancer « npm run deploy ».`);
+    else {
+      // Ce que verrait nginx (www-data, ni propriétaire ni du groupe) : 404 partout sinon.
+      const unreadable = await publicReadProblems(path.join(config.currentLink, 'index.html'), { tree: config.currentLink }).catch(error => [describeError(error)]);
+      for (const problem of unreadable) problems.push(`Site en ligne illisible pour nginx : ${problem}. Corriger avec « chmod -R a+rX » sur la version, ou relancer « npm run deploy ».`);
+    }
+  }
   await access(path.join(config.siteDir, 'node_modules/vite/bin/vite.js')).catch(() => problems.push(`Vite introuvable dans ${config.siteDir}/node_modules : lancer « npm ci ».`));
   try { await run('git', ['-C', config.siteDir, 'rev-parse', '--is-inside-work-tree'], { timeout: 10_000 }); } catch (error) {
     const detail = `${error.stderr ?? ''}`.trim().split('\n')[0] || describeError(error);

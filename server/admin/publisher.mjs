@@ -1,11 +1,16 @@
 // Mise en ligne sans coupure : chaque publication construit une version complète du site dans
 // releases/<id>/, la vérifie (tests SEO et brouillons absents), puis bascule le lien « current »
 // (racine nginx) d'un seul coup. En cas d'échec, le site en ligne ne change pas.
-import { execFile, spawn } from 'node:child_process';
+// Avant toute bascule (publication comme retour arrière), la version est remise en 755/644 et
+// contrôlée comme la verrait nginx : jamais de « current » illisible (404 du 21 décembre 2026).
+// Après la bascule, IndexNow n'est envoyé qu'une fois le site vérifié en ligne (accueil et clé).
+import { execFile } from 'node:child_process';
 import { lstat, mkdir, open, readdir, readFile, readlink, rename, rm, symlink, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { describeError } from './errors.mjs';
+import { makePublicTree, makeTraversable, publicReadProblems } from './permissions.mjs';
+import { submitIndexNow } from '../../scripts/indexnow.mjs';
 
 const run = promisify(execFile);
 const RELEASE = /^\d{8}-\d{6}-\d{3}$/;
@@ -20,7 +25,7 @@ async function fsStep(what, operation) {
   }
 }
 
-export function createPublisher(config, { audit = { log() {} }, logger = console } = {}) {
+export function createPublisher(config, { audit = { log() {} }, logger = console, indexNow = submitIndexNow } = {}) {
   const { siteDir, releasesDir, currentLink, postsDir } = config;
   let queue = Promise.resolve();
   const serialize = task => { const next = queue.then(task, task); queue = next.catch(() => {}); return next; };
@@ -58,8 +63,20 @@ export function createPublisher(config, { audit = { log() {} }, logger = console
     return names.map(name => ({ id: name, current: name === active }));
   }
 
+  /** Droits 755/644 sur la version, puis contrôle « autre utilisateur » : la bascule est refusée si nginx ne pouvait pas lire. */
+  async function makeReadable(id) {
+    const target = path.join(releasesDir, id);
+    await fsStep('Droits de lecture de la version impossibles à poser', async () => {
+      await makeTraversable(releasesDir);
+      await makePublicTree(target);
+    });
+    const problems = await publicReadProblems(path.join(target, 'index.html'), { tree: target });
+    if (problems.length) throw new PublishError(`Version ${id} illisible pour nginx, bascule annulée : ${problems.join(' ; ')}. Rendre ces dossiers traversables (chmod o+x) puis relancer.`);
+  }
+
   async function activate(id) {
     const target = path.join(releasesDir, id);
+    await makeReadable(id);
     const temporary = `${currentLink}.${process.pid}.tmp`;
     // « current » doit être un lien symbolique (ou absent) : un vrai dossier créé à la main bloquerait la bascule.
     const existing = await lstat(currentLink).catch(() => null);
@@ -122,8 +139,9 @@ export function createPublisher(config, { audit = { log() {} }, logger = console
       audit.log('mise_en_ligne', { reason, by, release: id, ms: Date.now() - started });
       // Le site est en ligne : le ménage et IndexNow ne doivent jamais faire échouer la publication.
       try { await prune(); } catch (error) { audit.log('mise_en_ligne_avertissement', { release: id, warning: `Anciennes versions non supprimées : ${describeError(error)}` }); }
-      if (config.indexNow) notifyIndexNow(out);
-      return { release: id };
+      // IndexNow en arrière-plan : la publication n'attend pas la vérification publique.
+      const indexNowRun = config.indexNow ? notifyIndexNow(out, id) : null;
+      return { release: id, indexNow: indexNowRun };
     }));
   }
 
@@ -140,15 +158,15 @@ export function createPublisher(config, { audit = { log() {} }, logger = console
     }));
   }
 
-  /** IndexNow après une mise en ligne : en arrière-plan, sans bloquer la publication. */
-  function notifyIndexNow(out) {
-    const child = spawn(process.execPath, [path.join(siteDir, 'scripts/indexnow.mjs'), '--send'], { cwd: siteDir, env: { ...process.env, OUT_DIR: out }, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.on('error', error => audit.log('indexnow', { code: -1, output: describeError(error) }));
-    let output = '';
-    child.stdout.on('data', chunk => { output += chunk; });
-    child.stderr.on('data', chunk => { output += chunk; });
-    child.on('close', code => { audit.log('indexnow', { code, output: output.trim().slice(-300) }); if (code) logger.warn?.(`IndexNow : ${output.trim()}`); });
+  /**
+   * IndexNow après une mise en ligne : attend que l'accueil et la clé répondent publiquement (plusieurs
+   * essais), puis envoie. Jamais d'exception : le résultat va au journal ; « cli indexnow » pour retenter.
+   */
+  function notifyIndexNow(out, release) {
+    return indexNow({ outDir: out, log: message => logger.info?.(`IndexNow : ${message}`) }).then(
+      result => { audit.log('indexnow', { release, ...result }); if (!result.ok) logger.warn?.(`IndexNow non envoyé : ${result.error}`); return result; },
+      error => { const result = { ok: false, error: describeError(error) }; audit.log('indexnow', { release, ...result }); logger.warn?.(`IndexNow : ${result.error}`); return result; });
   }
 
-  return { deploy, rollback, list, current };
+  return { deploy, rollback, list, current, notifyIndexNow: () => notifyIndexNow(currentLink, null) };
 }

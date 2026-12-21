@@ -26,10 +26,11 @@ Back-office à l'adresse `https://xaviertrouche.fr/admin/`. Xavier, ou Muse avec
    - sitemap, RSS et robots ;
    - aucun brouillon présent dans le HTML, le JS ou le XML ;
    - ancien CV en 410 et redirections 301.
-4. Si tout passe, le lien `current` (racine nginx) bascule d'un coup vers la nouvelle version : `rename(2)` est atomique, il n'y a donc pas de coupure.
-5. En cas d'échec, l'article retrouve son état d'avant et le site en ligne ne change pas. L'erreur s'affiche dans l'admin.
-6. Les 5 dernières versions sont gardées, ce qui permet un retour arrière immédiat depuis le tableau de bord.
-7. IndexNow est prévenu en arrière-plan (`ADMIN_INDEXNOW=1`).
+4. Si tout passe, la version est remise en 755 (dossiers) / 644 (fichiers), puis contrôlée comme la verrait nginx (`www-data`, ni propriétaire ni du groupe). Si un fichier ou un dossier du chemin reste illisible, la bascule est refusée avec le chemin en cause. Le service tourne avec `UMask=0027` pour garder ses données privées : sans cette étape, la version sortait en 750/640 et tout le site répondait 404 (incident du 21 décembre 2026). Le retour arrière applique la même correction à la version remise en ligne.
+5. Le lien `current` (racine nginx) bascule d'un coup vers la nouvelle version : `rename(2)` est atomique, il n'y a donc pas de coupure.
+6. En cas d'échec, l'article retrouve son état d'avant et le site en ligne ne change pas. L'erreur s'affiche dans l'admin.
+7. Les 5 dernières versions sont gardées, ce qui permet un retour arrière immédiat depuis le tableau de bord.
+8. IndexNow est prévenu en arrière-plan (`ADMIN_INDEXNOW=1`), seulement après vérification publique : l'accueil doit répondre 200 et la clé être servie (6 essais espacés de 10 s). Sinon rien n'est envoyé, la cause va au journal (`indexnow`) et l'envoi se relance à la main : `sudo -u xt-blog node --env-file=/etc/xaviertrouche-admin.env server/admin/cli.mjs indexnow`.
 
 `/blog/` n'existe qu'à partir du premier article publié. Dépublier le dernier article fait disparaître `/blog/`, le RSS et les liens du pied de page.
 
@@ -197,6 +198,7 @@ Les droits posés à la main sur `node_modules/.vite` et `.vite-temp` ne sont pl
 **Vérification** : `sudo -u xt-blog npm run admin:check` contrôle tous ces points :
 - droits d'écriture sur les données, le journal, l'état, les versions, le cache et le dossier du lien ;
 - `current` est bien un lien ;
+- `current/index.html` et toute la version en ligne sont lisibles par un utilisateur autre que `xt-blog` (dossiers traversables jusqu'à la racine, fichiers en lecture pour « autres ») ;
 - Vite est installé ;
 - Git est utilisable.
 
@@ -208,6 +210,8 @@ Pour remettre les droits d'aplomb après une manipulation en root :
 chown -R xt-blog:xt-blog /var/www/xaviertrouche /var/lib/xaviertrouche-blog
 chmod 700 /var/lib/xaviertrouche-blog
 chmod 600 /var/lib/xaviertrouche-blog/{state.json,audit.log,sessions.json} 2>/dev/null
+chmod 755 /var/www/xaviertrouche /var/www/xaviertrouche/releases
+chmod -R a+rX /var/www/xaviertrouche/releases/2*   # versions lisibles par nginx
 sudo -u xt-blog npm run admin:check
 ```
 
@@ -290,7 +294,7 @@ Une fois le site en ligne, le ménage des anciennes versions et IndexNow ne peuv
    sudo systemctl start xaviertrouche-admin
    ```
 
-   À la connexion suivante, l'enrôlement d'un nouvel Authenticator est obligatoire.
+   `reset-2fa` révoque aussi les sessions enregistrées du compte (`sessions.json`) : aucune session ouverte avant le reset ne survit au redémarrage. À la connexion suivante, l'enrôlement d'un nouvel Authenticator est obligatoire.
 
 ## Tests
 

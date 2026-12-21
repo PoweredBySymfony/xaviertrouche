@@ -14,7 +14,12 @@ import { base32Encode, decrypt, encrypt, totpAt, totpCounter, verifyTotp, hashCo
 import { createSessions, SESSION_IDLE_MS } from '../server/admin/sessions.mjs';
 import { createStateStore } from '../server/admin/storage.mjs';
 import { checkInstallation } from '../server/admin/preflight.mjs';
-import { symlink, unlink, lstat } from 'node:fs/promises';
+import { symlink, unlink, lstat, chmod, stat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { makePublicTree, publicReadProblems } from '../server/admin/permissions.mjs';
+import { createPublisher } from '../server/admin/publisher.mjs';
+import { resetTwoFactor } from '../server/admin/cli.mjs';
+import { submitIndexNow, INDEXNOW_KEY } from './indexnow.mjs';
 
 // ---------- Primitives ----------
 // RFC 6238, annexe B (SHA-1) : T=59 s -> 94287082, soit 287082 sur 6 chiffres.
@@ -67,8 +72,50 @@ assert.ok(checkCode('abcd-efgh-jk', hashCode('ABCD-EFGH-JK')) && !checkCode('ABC
   await rm(dir, { recursive: true, force: true });
 }
 
+{
+  // État : vérification et consommation d'un code sérialisées (remarque Codex, PR n°2).
+  const dir = await mkdtemp(path.join(tmpdir(), 'state-'));
+  const store = await createStateStore(path.join(dir, 'state.json'));
+  await store.update('a', account => { account.totp = { lastCounter: 0 }; });
+  const take = () => store.consume('a', account => account.totp.lastCounter < 5 ? (account.totp.lastCounter = 5, 'ok') : null);
+  assert.deepEqual(await Promise.all([take(), take()]), ['ok', null], 'Même code présenté deux fois en même temps : accepté une seule fois');
+  assert.equal(store.account('a').totp.lastCounter, 5);
+  await rm(dir, { recursive: true, force: true });
+}
+{
+  // IndexNow : rien n'est envoyé tant que le site n'est pas vérifié en ligne ; nouvel essai sinon.
+  const dir = await mkdtemp(path.join(tmpdir(), 'indexnow-'));
+  await writeFile(path.join(dir, 'sitemap.xml'), '<urlset><url><loc>https://xaviertrouche.fr/</loc></url><url><loc>https://xaviertrouche.fr/blog/a/</loc></url></urlset>');
+  const fakeFetch = (online) => {
+    const calls = [];
+    const impl = async (url, init = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${url}`);
+      if (url.includes('api.indexnow.org')) return new Response('', { status: 202 });
+      if (!online()) return new Response('Not Found', { status: 404 });
+      return new Response(url.endsWith('.txt') ? INDEXNOW_KEY : '<html></html>', { status: 200 });
+    };
+    return { impl, calls };
+  };
+  let checks = 0;
+  const flaky = fakeFetch(() => ++checks > 2); // 404 au premier essai (droits en cours de correction), puis en ligne
+  let result = await submitIndexNow({ outDir: dir, fetchImpl: flaky.impl, attempts: 3, delayMs: 1 });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.urls, 2);
+  assert.equal(flaky.calls.filter(call => call.startsWith('POST')).length, 1, 'Envoi après vérification publique');
+  const offline = fakeFetch(() => false);
+  result = await submitIndexNow({ outDir: dir, fetchImpl: offline.impl, attempts: 2, delayMs: 1 });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /site non vérifié en ligne.*accueil .* HTTP 404/);
+  assert.ok(!offline.calls.some(call => call.startsWith('POST')), 'Site en 404 : rien envoyé');
+  await rm(dir, { recursive: true, force: true });
+}
+
 // ---------- Environnement ----------
+// Même masque que le service systemd (UMask=0027) : sans correction, une version sort en 750/640,
+// illisible pour nginx (incident du 21 décembre 2026).
+const previousUmask = process.umask(0o027);
 const root = await mkdtemp(path.join(tmpdir(), 'admin-e2e-'));
+await chmod(root, 0o755); // comme /var/www/xaviertrouche : traversable par nginx
 const servers = [];
 const listen = handler => new Promise(resolve => { const server = createServer(handler); servers.push(server); server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`)); });
 const readJson = async request => { const chunks = []; for await (const chunk of request) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); };
@@ -228,6 +275,12 @@ try {
   assert.equal(response.location, '/admin/');
   response = await xavier.request('/admin/');
   csrf = csrfOf(response.text);
+  // Même code Authenticator envoyé deux fois en même temps : une seule action acceptée (remarque Codex, PR n°2).
+  {
+    const same = code();
+    const statuses = (await Promise.all([1, 2].map(() => xavier.request('/admin/settings/email-backup', { method: 'POST', form: { _csrf: csrf, enabled: '0', code: same } })))).map(item => item.status).sort();
+    assert.deepEqual(statuses, [303, 401], 'Code consommé une seule fois');
+  }
 
   // ---------- Brouillons ----------
   const today = new Date().toISOString().slice(0, 10);
@@ -294,6 +347,18 @@ try {
   assert.match((await readFile(path.join(live, 'robots.txt'), 'utf8')), /Disallow: \/admin\//);
   assert.ok((await auditEvents()).includes('article_publie') && (await auditEvents()).includes('mise_en_ligne'), 'Publication journalisée');
 
+  // ---------- Droits de la version publiée (incident du 21 décembre : 404 partout) ----------
+  const liveDir = await readlink(live);
+  for (const name of ['', 'blog', 'blog/piloter-un-pim']) assert.equal((await stat(path.join(liveDir, name))).mode & 0o777, 0o755, `Dossier ${name || '.'} en 755`);
+  for (const name of ['index.html', 'blog/index.html', 'blog/feed.xml', 'blog/piloter-un-pim/index.html', 'sitemap.xml']) assert.equal((await stat(path.join(liveDir, name))).mode & 0o777, 0o644, `${name} en 644`);
+  assert.deepEqual(await publicReadProblems(path.join(live, 'index.html'), { tree: live }), [], 'Toute la version lisible par un autre utilisateur');
+  if (process.getuid?.() === 0) {
+    // Lecture réelle par un autre utilisateur (comme www-data pour nginx).
+    for (const name of ['index.html', 'blog/piloter-un-pim/index.html', 'blog/feed.xml']) {
+      assert.match(execFileSync('runuser', ['-u', 'nobody', '--', 'cat', path.join(live, name)], { encoding: 'utf8' }), /<|xml/, `${name} lisible par nobody`);
+    }
+  }
+
   // Modification d'un article publié : la version en ligne ne change pas avant republication.
   await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm({ ...final, title: 'Titre en cours de révision' }) });
   assert.equal((await context.store.get('piloter-un-pim')).status, 'modifie');
@@ -311,9 +376,13 @@ try {
   const draft = await context.store.get('piloter-un-pim');
   assert.equal(draft.status, 'brouillon');
   assert.equal(draft.current.fields.title, 'Titre en cours de révision', 'Les modifications en cours sont conservées');
+  // Ancienne version restée en 750/640 (construite avant le correctif) : le retour arrière la rend lisible.
+  execFileSync('chmod', ['-R', 'o-rwx', path.join(config.releasesDir, firstRelease)]);
+  assert.ok((await publicReadProblems(path.join(config.releasesDir, firstRelease, 'index.html'))).length, 'Version illisible simulée');
   response = await xavier.request('/admin/releases/rollback', { method: 'POST', form: { _csrf: csrf, code: code() } });
   assert.equal(response.location, '/admin/?ok=retour');
   assert.equal(path.basename(await readlink(live)), firstRelease, 'Retour à la version précédente');
+  assert.deepEqual(await publicReadProblems(path.join(live, 'index.html'), { tree: live }), [], 'Retour arrière : version remise en 755/644');
 
   // ---------- Suppression d'un article publié ----------
   await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm(final) });
@@ -358,6 +427,14 @@ try {
   const isRoot = process.getuid?.() === 0;
   const installationProblems = async () => (await checkInstallation(config)).filter(problem => !isRoot || !/tourne en root/.test(problem));
   assert.deepEqual(await installationProblems(), [], 'Installation de test complète');
+  // admin:check : current illisible pour un autre utilisateur que celui du service -> signalé.
+  await chmod(path.join(live, 'index.html'), 0o640);
+  assert.ok((await installationProblems()).some(problem => /illisible pour nginx.*index\.html \(640\) : non lisible/.test(problem)), 'check : index.html en 640 signalé');
+  await chmod(path.join(live, 'index.html'), 0o644);
+  await chmod(await readlink(live), 0o750);
+  assert.ok((await installationProblems()).some(problem => /illisible pour nginx.*\(750\) : non traversable/.test(problem)), 'check : version en 750 signalée');
+  await makePublicTree(await readlink(live));
+  assert.deepEqual(await installationProblems(), []);
   const target = await readlink(live);
   await unlink(live);
   await mkdir(live);
@@ -456,8 +533,30 @@ try {
   // Changement de compte Google derrière la même adresse : refusé.
   assert.equal((await googleLogin(client(), { sub: 'autre-sub' })).status, 403, 'Identifiant Google stable vérifié');
 
+  // ---------- reset-2fa en ligne de commande : sessions enregistrées révoquées (remarque Codex, PR n°2) ----------
+  response = await xavier.request('/admin/2fa/enroll');
+  const secret3 = response.text.match(/<code class="secret">([A-Z2-7 ]+)<\/code>/)[1].replace(/ /g, '');
+  await xavier.request('/admin/2fa/enroll', { method: 'POST', form: { _csrf: csrfOf(response.text), code: totpAt(secret3, totpCounter(now)) } });
+  assert.equal((await xavier.request('/admin/')).status, 200, 'Session complète avant reset-2fa');
+  await context.sessions.flush();
+  await context.state.flush();
+  // Service arrêté, reset-2fa, service redémarré.
+  assert.equal((await resetTwoFactor(config, 'xavier@example.org')).revoked, 1);
+  assert.doesNotMatch(await readFile(path.join(config.dataDir, 'sessions.json'), 'utf8'), /xavier@example\.org/, 'sessions.json purgé');
+  context = await createContext(config, { format, clock });
+  handler = context.handler;
+  assert.match((await xavier.request('/admin/')).text, /Se connecter avec Google/, 'Ancienne session refusée après reset-2fa');
+
+  // ---------- IndexNow après bascule : résultat journalisé, jamais d'exception ----------
+  const notified = [];
+  const indexPublisher = createPublisher({ ...config, indexNow: true }, { audit: context.audit, logger: { info() {}, warn() {} }, indexNow: async options => { notified.push(options.outDir); return { ok: false, error: 'site non vérifié en ligne' }; } });
+  assert.equal((await indexPublisher.notifyIndexNow()).ok, false);
+  assert.deepEqual(notified, [config.currentLink], 'IndexNow lit le sitemap de la version en ligne');
+  assert.ok((await context.audit.tail(5)).some(entry => entry.event === 'indexnow' && /non vérifié/.test(entry.error)), 'Échec IndexNow journalisé');
+
   console.log('Admin en ligne vérifiée : connexion Google, 2FA, CSRF, brouillons, publication, dépublication, retour arrière, suppression, sauvegarde, e-mail de secours.');
 } finally {
+  process.umask(previousUmask);
   for (const server of servers) server.close();
   await rm(root, { recursive: true, force: true });
 }

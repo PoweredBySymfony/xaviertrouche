@@ -138,18 +138,20 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
       audit.log('code_bloque', { email: session.email, ip, action });
       throw new HttpError(429, lockedMessage);
     }
-    const account = accountOf(session);
-    let method = null;
-    if (/^\d{6}$/.test(code) && account.totp) {
-      const counter = verifyTotp(decrypt(config.encryptionKey, account.totp.box), code, { lastCounter: account.totp.lastCounter, now: clock() });
-      if (counter !== null) { await state.update(session.email, item => { item.totp.lastCounter = counter; }); method = 'totp'; }
-    } else if (recovery && isRecoveryCodeShape(code)) {
-      const index = account.recovery.findIndex(hash => checkCode(code, hash));
-      if (index >= 0) { await state.update(session.email, item => { item.recovery.splice(index, 1); }); method = 'recuperation'; }
-    } else if (email && /^\d{8}$/.test(code) && account.emailBackup.enabled && account.emailCode) {
-      const valid = clock() < account.emailCode.expires && checkCode(code, account.emailCode.hash);
-      if (valid) { await state.update(session.email, item => { item.emailCode = null; }); method = 'email'; }
-    }
+    // Vérification et consommation en une seule opération de la file d'écriture de l'état : sinon deux
+    // requêtes simultanées liraient le même dernier pas utilisé et accepteraient toutes deux le même code.
+    const method = await state.consume(session.email, account => {
+      if (/^\d{6}$/.test(code) && account.totp) {
+        const counter = verifyTotp(decrypt(config.encryptionKey, account.totp.box), code, { lastCounter: account.totp.lastCounter, now: clock() });
+        if (counter !== null) { account.totp.lastCounter = counter; return 'totp'; }
+      } else if (recovery && isRecoveryCodeShape(code)) {
+        const index = account.recovery.findIndex(hash => checkCode(code, hash));
+        if (index >= 0) { account.recovery.splice(index, 1); return 'recuperation'; }
+      } else if (email && /^\d{8}$/.test(code) && account.emailBackup.enabled && account.emailCode) {
+        if (clock() < account.emailCode.expires && checkCode(code, account.emailCode.hash)) { account.emailCode = null; return 'email'; }
+      }
+      return null;
+    });
     if (!method) {
       limiter.hit(accountKey, ...LIMITS.codeAccount);
       limiter.hit(ipKey, ...LIMITS.codeIp);
@@ -217,6 +219,8 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
     const method = request.method === 'HEAD' ? 'GET' : request.method ?? 'GET';
     const cookies = parseCookies(request.headers.cookie);
     let session = sessions.get(cookies[cookieName]);
+    // Session complète d'un compte sans 2FA (réinitialisée en ligne de commande, état restauré…) : révoquée.
+    if (session?.stage === 'full' && !state.account(session.email).totp) { sessions.destroyAll(session.email); session = null; }
     const notice = views.MESSAGES[url.searchParams.get('ok')] ?? null;
     try {
       if (!limiter.hit(`req:${ip}`, ...LIMITS.request)) throw new HttpError(429, 'Trop de requêtes.');
@@ -305,18 +309,23 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
           return redirect(response, '/admin/2fa?ok=email-envoye');
         }
         if (pathname === '/admin/2fa/enroll' && method === 'POST' && (session.stage === 'enroll' || session.reenroll)) {
-          const counter = session.pendingSecret ? verifyTotp(session.pendingSecret, String(fields.code ?? '').trim(), { now: clock() }) : null;
+          const pendingSecret = session.pendingSecret;
+          const counter = pendingSecret ? verifyTotp(pendingSecret, String(fields.code ?? '').trim(), { now: clock() }) : null;
+          // Secret retiré aussitôt (avant toute attente) : un second envoi simultané ne peut pas enrôler deux fois.
+          if (counter !== null) delete session.pendingSecret;
           if (counter === null) {
             limiter.hit(`code:ip:${ip}`, ...LIMITS.codeIp);
             audit.log('enrolement_code_refuse', { email: session.email, ip });
             return enrollView(response, session, { error: 'Code incorrect : vérifier l\'heure du téléphone et réessayer.', status: 401 });
           }
           const codes = newRecoveryCodes();
-          await state.update(session.email, item => {
-            item.totp = { box: encrypt(config.encryptionKey, session.pendingSecret), lastCounter: counter, enrolledAt: new Date().toISOString() };
-            item.recovery = codes.map(hashCode);
-            item.emailCode = null;
-          });
+          try {
+            await state.update(session.email, item => {
+              item.totp = { box: encrypt(config.encryptionKey, pendingSecret), lastCounter: counter, enrolledAt: new Date().toISOString() };
+              item.recovery = codes.map(hashCode);
+              item.emailCode = null;
+            });
+          } catch (error) { session.pendingSecret = pendingSecret; throw error; }
           sessions.destroyAll(session.email);
           const rotated = sessions.create({ email: session.email, stage: 'full' });
           setSession(response, rotated.token);

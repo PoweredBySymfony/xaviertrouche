@@ -50,7 +50,7 @@ Le fichier de clé `/999a4bf03eb8ed8cd7b71fc666622c0c.txt` est publié avec le s
 ```sh
 curl -s https://xaviertrouche.fr/999a4bf03eb8ed8cd7b71fc666622c0c.txt   # doit afficher la clé
 node scripts/indexnow.mjs          # aperçu : liste des URL du sitemap, rien n'est envoyé
-node scripts/indexnow.mjs --send   # envoi à api.indexnow.org (réponse 200 ou 202)
+node scripts/indexnow.mjs --send   # vérifie l'accueil et la clé en ligne, puis envoie à api.indexnow.org (200 ou 202)
 ```
 
 Ne pas relancer l'envoi en boucle : une fois par déploiement utile suffit.

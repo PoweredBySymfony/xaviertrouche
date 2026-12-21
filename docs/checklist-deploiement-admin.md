@@ -152,7 +152,8 @@ Après la première publication (phase 6) :
 - [ ] `/blog/` et `/blog/<article>/` répondent 200. La page de l'article contient `BlogPosting` et un fil d'Ariane.
 - [ ] `/blog/feed.xml` et `sitemap.xml` contiennent l'article.
 - [ ] La page liée (étude de cas, expérience ou formation) affiche « Article sur ce sujet ».
-- [ ] Le journal de l'admin contient `article_publie`, `mise_en_ligne` et `indexnow` (code 0).
+- [ ] Le journal de l'admin contient `article_publie`, `mise_en_ligne` et `indexnow` (`"ok":true`). Sinon, une fois le site vérifié en ligne : `sudo -u xt-blog node --env-file=/etc/xaviertrouche-admin.env server/admin/cli.mjs indexnow`.
+- [ ] La version publiée est lisible par nginx : `sudo -u www-data cat /var/www/xaviertrouche/current/index.html >/dev/null && echo OK`, et `npm run admin:check` affiche « Installation prête ».
 - [ ] Les brouillons restants sont introuvables sur le site, par exemple `/blog/vitiscan-application-android-kotlin/` en 404.
 - [ ] Bing Webmaster Tools : soumettre à nouveau le sitemap.
 

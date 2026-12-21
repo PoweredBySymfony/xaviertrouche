@@ -6,12 +6,14 @@
 //   releases               liste les versions construites
 //   backup [dossier]       archive datée de ADMIN_DATA_DIR (articles, images, état chiffré, journal)
 //   restore <archive>      restaure une archive (l'état actuel est d'abord sauvegardé), puis lancer deploy
-//   reset-2fa <e-mail>     secours (téléphone perdu sans codes) : supprime la 2FA du compte ; enrôlement à la connexion suivante
+//   reset-2fa <e-mail>     secours (téléphone perdu sans codes) : supprime la 2FA du compte et révoque ses sessions
+//                          enregistrées (sessions.json) ; enrôlement à la connexion suivante
+//   indexnow               vérifie que le site est en ligne (accueil, clé) puis signale la version en ligne à IndexNow
 //
 // restore et reset-2fa modifient l'état que le service garde en mémoire : arrêter le service avant
 // (systemctl stop xaviertrouche-admin), le redémarrer après.
 //   generate-key           affiche une clé ADMIN_ENCRYPTION_KEY neuve (32 octets, base64)
-//   check                  vérifie l'installation (droits d'écriture, lien current, Vite, Git) ; code de sortie 1 si problème
+//   check                  vérifie l'installation (droits d'écriture, lien current lisible par nginx, Vite, Git) ; code de sortie 1 si problème
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
@@ -19,6 +21,7 @@ import path from 'node:path';
 import { loadConfig } from './config.mjs';
 import { createPublisher } from './publisher.mjs';
 import { createAudit, createStateStore } from './storage.mjs';
+import { createSessions } from './sessions.mjs';
 import { checkInstallation } from './preflight.mjs';
 
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
@@ -48,9 +51,20 @@ export async function restore(config, archive) {
   return safety;
 }
 
+/** Supprime la 2FA d'un compte et révoque ses sessions persistées : rien ne survit au redémarrage du service. */
+export async function resetTwoFactor(config, email) {
+  const state = await createStateStore(config.stateFile);
+  await state.update(email, account => { account.totp = null; account.recovery = []; account.emailCode = null; });
+  const sessions = createSessions({ file: path.join(config.dataDir, 'sessions.json'), onError: error => { throw error; } });
+  const before = sessions.size;
+  sessions.destroyAll(email);
+  await sessions.flush();
+  return { revoked: before - sessions.size };
+}
+
 // Commandes qui écrivent dans les données ou le site : jamais en root (fichiers créés inaccessibles ensuite
 // au service xt-blog). Lancer avec : sudo -u xt-blog node server/admin/cli.mjs <commande>
-const WRITES = new Set(['deploy', 'rollback', 'backup', 'restore', 'reset-2fa']);
+const WRITES = new Set(['deploy', 'rollback', 'backup', 'restore', 'reset-2fa', 'indexnow']);
 
 async function main([command, argument]) {
   if (WRITES.has(command) && process.getuid?.() === 0 && process.env.ADMIN_ALLOW_ROOT !== '1') {
@@ -77,22 +91,27 @@ async function main([command, argument]) {
     case 'reset-2fa': {
       const email = String(argument ?? '').toLowerCase();
       if (!email) throw new Error('Usage : reset-2fa <e-mail>');
-      const state = await createStateStore(config.stateFile);
-      await state.update(email, account => { account.totp = null; account.recovery = []; account.emailCode = null; });
-      await audit.log('2fa_reinitialisee_cli', { email });
-      console.log(`2FA supprimée pour ${email}. Démarrer le service (systemctl start xaviertrouche-admin) : enrôlement obligatoire à la prochaine connexion.`);
+      const { revoked } = await resetTwoFactor(config, email);
+      await audit.log('2fa_reinitialisee_cli', { email, sessions_revoquees: revoked });
+      console.log(`2FA supprimée pour ${email}, ${revoked} session(s) révoquée(s). Démarrer le service (systemctl start xaviertrouche-admin) : enrôlement obligatoire à la prochaine connexion.`);
+      break;
+    }
+    case 'indexnow': {
+      const result = await createPublisher(config, { audit, logger: { info: message => console.log(message), warn() {} } }).notifyIndexNow();
+      console.log(result.ok ? `IndexNow : HTTP ${result.status}, ${result.urls} URL signalées.` : `IndexNow non envoyé : ${result.error}`);
+      process.exitCode = result.ok ? 0 : 1;
       break;
     }
     case 'generate-key': console.log(randomBytes(32).toString('base64')); break;
     case 'check': {
       const problems = await checkInstallation(config);
-      if (!problems.length) console.log('Installation prête : droits, lien current, Vite et Git vérifiés.');
+      if (!problems.length) console.log('Installation prête : droits, lien current lisible par nginx, Vite et Git vérifiés.');
       for (const problem of problems) console.log(`✗ ${problem}`);
       process.exitCode = problems.length ? 1 : 0;
       break;
     }
     default:
-      console.log('Commandes : deploy, rollback, releases, backup [dossier], restore <archive>, reset-2fa <e-mail>, generate-key, check');
+      console.log('Commandes : deploy, rollback, releases, backup [dossier], restore <archive>, reset-2fa <e-mail>, indexnow, generate-key, check');
       process.exitCode = command ? 1 : 0;
   }
 }
