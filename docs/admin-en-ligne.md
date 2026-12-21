@@ -88,7 +88,7 @@ Rien de ce qui suit n'est dans le dépôt Git.
 - **En-têtes** :
   - CSP `default-src 'none'`, sans script ;
   - `X-Robots-Tag: noindex`, HSTS, `frame-ancestors 'none'` ;
-  - `Referrer-Policy: no-referrer` et `Cache-Control: no-store`.
+  - `Referrer-Policy: same-origin` (aucun référent vers les autres sites, dont Google) et `Cache-Control: no-store`.
 - **Indexation** : `/admin/` est en `noindex` (en-tête et balise), absent du sitemap et en `Disallow` dans `robots.txt`. `npm test` vérifie ces trois points.
 - **Code de secours par e-mail** (Resend, choisi par Xavier le 20 décembre 2026) :
   - désactivé par défaut ;

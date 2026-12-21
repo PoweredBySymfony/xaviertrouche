@@ -43,7 +43,7 @@ function layout({ title, session, body, notice, error }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>${title} — Admin du blog</title>
 <link rel="stylesheet" href="/admin/static/admin.css">
 </head>

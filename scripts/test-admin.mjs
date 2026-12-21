@@ -88,7 +88,8 @@ try {
   const client = () => {
     const jar = new Map();
     const request = async (pathname, { method = 'GET', form, multipart, headers = {} } = {}) => {
-      const init = { method, redirect: 'manual', headers: { ...headers, cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } };
+      // Comme un navigateur : en-tête Origin sur les envois de formulaires (sauf si le test le remplace).
+      const init = { method, redirect: 'manual', headers: { ...(method === 'POST' ? { origin: admin } : {}), ...headers, cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } };
       if (form) { init.body = new URLSearchParams(form); init.headers['content-type'] = 'application/x-www-form-urlencoded'; }
       if (multipart) init.body = multipart;
       const response = await fetch(pathname.startsWith('http') ? pathname : admin + pathname, init);
@@ -172,6 +173,9 @@ try {
   assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { slug: 'x' } })).status, 403, 'Sans jeton CSRF : refus');
   assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { origin: 'https://evil.example' } })).status, 403, 'Autre origine : refus');
   assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { origin: 'null' } })).status, 403, 'Origin null refusée');
+  // Politique de référent compatible avec le contrôle d'origine (no-referrer ferait envoyer « Origin: null »).
+  assert.equal(response.headers.get('referrer-policy'), 'same-origin');
 
   // ---------- Reconnexion : code Authenticator ----------
   await xavier.request('/admin/logout', { method: 'POST', form: { _csrf: csrf } });

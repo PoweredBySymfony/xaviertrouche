@@ -37,7 +37,9 @@ export function createAdminApp({ config, google, mailer, state, audit, sessions,
     response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Referrer-Policy', 'no-referrer');
+    // same-origin et non no-referrer : avec no-referrer, le navigateur envoie « Origin: null » sur les
+    // formulaires, que le contrôle CSRF refuserait. Aucun référent n'est envoyé aux autres sites.
+    response.setHeader('Referrer-Policy', 'same-origin');
     response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
