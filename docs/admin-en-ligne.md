@@ -46,7 +46,7 @@ Rien de ce qui suit n'est dans le dépôt Git.
 | Couvertures | `/var/lib/xaviertrouche-blog/posts/img/` | Seules celles des articles publiés sont copiées dans `/blog/img/`. |
 | Comptes et 2FA | `/var/lib/xaviertrouche-blog/state.json` (600) | Voir le détail ci-dessous. |
 | Journal | `/var/lib/xaviertrouche-blog/audit.log` (600, JSONL) | Connexions, refus, codes, publications, mises en ligne. Les 200 derniers évènements sont visibles dans l'admin. |
-| Sessions | Mémoire du service uniquement | Aucun jeton n'est écrit sur disque. Un redémarrage déconnecte tout le monde. |
+| Sessions | `/var/lib/xaviertrouche-blog/sessions.json` (600) | Seulement l'empreinte SHA-256 de chaque jeton, jamais le jeton. Un redémarrage du service ne déconnecte plus. Les étapes intermédiaires (code 2FA, enrôlement) restent en mémoire. |
 | Secrets | `/etc/xaviertrouche-admin.env` (root:xt-blog, 640) | Client Google, clé de chiffrement, clé API Resend. Modèle : `deploy/admin.env.example`. |
 | Sauvegardes | `/var/lib/xaviertrouche-blog/backups/` | Archives tar.gz quotidiennes, 30 gardées. |
 
@@ -80,8 +80,9 @@ Rien de ce qui suit n'est dans le dépôt Git.
   - 20 départs vers Google en 10 minutes et 300 requêtes par minute, par IP ;
   - 3 envois d'e-mail par heure.
 - **Sessions** :
-  - cookie `__Host-xt_admin` HttpOnly, Secure, SameSite=Strict ;
-  - 8 h au maximum, 1 h sans activité ;
+  - cookie `__Host-xt_admin` HttpOnly, Secure, SameSite=Lax. Avec Strict, ouvrir l'admin depuis un lien externe (chat, e-mail…) arrivait sans cookie et ressemblait à une session expirée. Les écritures restent protégées par le jeton CSRF et le contrôle d'origine ;
+  - 8 h d'inactivité tolérée, 24 h au maximum. Publier, dépublier, supprimer ou modifier la 2FA demandent toujours le code Authenticator du moment ;
+  - « Session expirée » n'est affiché que si une session existait vraiment ; sans cookie, la page de connexion s'affiche simplement ;
   - nouveau jeton à chaque étape franchie ;
   - le flux Google utilise un cookie séparé `__Host-xt_oauth` en SameSite=Lax, valable 10 minutes.
 - **CSRF** : jeton de session sur chaque formulaire, contrôle de `Origin` et de `Sec-Fetch-Site`.
@@ -100,7 +101,7 @@ Rien de ce qui suit n'est dans le dépôt Git.
 ## Autoriser ou retirer un compte
 
 1. Modifier `ADMIN_ALLOWED_EMAILS` dans `/etc/xaviertrouche-admin.env`. Pour plusieurs adresses, les séparer par des virgules.
-2. `sudo systemctl restart xaviertrouche-admin` : le redémarrage ferme toutes les sessions, l'accès retiré est donc coupé immédiatement.
+2. `sudo systemctl restart xaviertrouche-admin` : au redémarrage, les sessions d'une adresse retirée sont supprimées, son accès est donc coupé immédiatement. Les sessions des adresses toujours autorisées sont conservées.
 
 Un nouveau compte autorisé enrôle son Authenticator à sa première connexion.
 
@@ -159,7 +160,7 @@ Muse crée le compte Resend. **Les secrets ne passent ni par le chat ni par Git*
 
 ### 3. Serveur
 
-À exécuter en root, à adapter avant de lancer :
+À exécuter en root, à adapter avant de lancer. **Le service et les commandes `cli.mjs` qui écrivent (deploy, rollback, backup, restore, reset-2fa) refusent de tourner en root** : lancées en root, elles créeraient des fichiers que `xt-blog` ne pourrait plus modifier. C'est une cause typique d'« Erreur interne » à la publication. Toujours utiliser `sudo -u xt-blog`.
 
 ```sh
 useradd --system --home /var/lib/xaviertrouche-blog --shell /usr/sbin/nologin xt-blog
@@ -168,9 +169,46 @@ chown -R xt-blog:xt-blog /var/www/xaviertrouche           # dépôt, node_module
 install -m 640 -o root -g xt-blog deploy/admin.env.example /etc/xaviertrouche-admin.env   # puis remplir
 sudo -u xt-blog node server/admin/cli.mjs generate-key     # -> ADMIN_ENCRYPTION_KEY
 cd /var/www/xaviertrouche && sudo -u xt-blog npm run deploy  # première version + lien current
+sudo -u xt-blog npm run admin:check                        # doit afficher « Installation prête »
 cp deploy/xaviertrouche-admin.service deploy/xaviertrouche-admin-backup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now xaviertrouche-admin xaviertrouche-admin-backup.timer
+```
+
+### Droits
+
+L'utilisateur `xt-blog` doit être propriétaire de tout ce que le service lit ou écrit :
+
+| Chemin | Propriétaire, droits | Rôle |
+|---|---|---|
+| `/var/www/xaviertrouche` (dépôt, `node_modules`) | xt-blog | Le build lit le code ; Git doit appartenir à l'utilisateur qui le lance. |
+| `/var/www/xaviertrouche/releases/` | xt-blog | Versions construites, verrou `.deploy.lock`, cache de Vite `releases/.cache/vite`. |
+| `/var/www/xaviertrouche/current` | lien symbolique, créé par `npm run deploy` | Jamais un vrai dossier : la bascule serait impossible. |
+| `/var/lib/xaviertrouche-blog/` | xt-blog, 700 | Données de l'admin. |
+| `state.json`, `audit.log`, `sessions.json` | xt-blog, 600 | Créés par le service lui-même : **ne jamais les créer à la main**, surtout pas en root. |
+| `posts/`, `posts/drafts/`, `posts/img/` | xt-blog, 750 et 640 | Articles, brouillons, couvertures. |
+
+Le build et le prérendu n'écrivent plus dans `node_modules` :
+- la configuration de Vite est chargée sans fichier temporaire (`--configLoader runner`), donc plus de `node_modules/.vite-temp` ;
+- le cache de Vite est dans `releases/.cache/vite` (`VITE_CACHE_DIR`).
+
+Les droits posés à la main sur `node_modules/.vite` et `.vite-temp` ne sont plus nécessaires.
+
+**Vérification** : `sudo -u xt-blog npm run admin:check` contrôle tous ces points :
+- droits d'écriture sur les données, le journal, l'état, les versions, le cache et le dossier du lien ;
+- `current` est bien un lien ;
+- Vite est installé ;
+- Git est utilisable.
+
+Le service fait la même vérification à chaque démarrage. Il écrit le résultat dans `journalctl` et dans le journal de l'admin (`verification_installation`). Un encadré rouge l'affiche sur le tableau de bord tant qu'un problème subsiste.
+
+Pour remettre les droits d'aplomb après une manipulation en root :
+
+```sh
+chown -R xt-blog:xt-blog /var/www/xaviertrouche /var/lib/xaviertrouche-blog
+chmod 700 /var/lib/xaviertrouche-blog
+chmod 600 /var/lib/xaviertrouche-blog/{state.json,audit.log,sessions.json} 2>/dev/null
+sudo -u xt-blog npm run admin:check
 ```
 
 Ensuite, dans le bloc `server` HTTPS :
@@ -209,6 +247,18 @@ sudo systemctl restart xaviertrouche-admin      # recharge les contenus liables 
 ```
 
 Le service et `npm run deploy` ne construisent jamais en même temps : un verrou est posé dans `releases/.deploy.lock`.
+
+## Si une publication échoue
+
+L'admin affiche toujours la cause sur la page de l'article : « La publication a échoué, le site en ligne n'a pas changé. Cause : … ». Exemples de causes :
+- une règle de format non respectée ;
+- un contrôle SEO en échec ;
+- un fichier inaccessible, avec son chemin et le code `EACCES` ;
+- `current` qui n'est pas un lien.
+
+L'article reste dans son état d'avant et le code Authenticator utilisé est consommé : il faut attendre le code suivant. Le détail est aussi dans le journal de l'admin (`publication_echec`, `mise_en_ligne_echec`) et dans `journalctl -u xaviertrouche-admin`.
+
+Une fois le site en ligne, le ménage des anciennes versions et IndexNow ne peuvent plus faire échouer la publication. Leurs incidents sont seulement signalés dans le journal (`mise_en_ligne_avertissement`, `indexnow`).
 
 ## Sauvegarde et restauration
 
@@ -264,7 +314,7 @@ Le service et `npm run deploy` ne construisent jamais en même temps : un verrou
 
 - Si un attaquant obtient à la fois le compte Google de Xavier et son téléphone, ou ses codes de récupération, l'admin tombe. La 2FA protège contre le vol du seul mot de passe Google.
 - Si le code par e-mail est activé, la boîte Gmail devient un second facteur de secours : un attaquant qui contrôle le compte Google peut aussi lire le code. C'est pourquoi l'option est désactivée par défaut. Ne l'activer que si le compte Google a lui-même une 2FA forte.
-- Les sessions et les limitations de débit sont en mémoire : un redémarrage déconnecte tout le monde et remet les compteurs à zéro. Une limitation nginx (`limit_req`) peut être ajoutée en complément.
+- Les limitations de débit sont en mémoire : un redémarrage remet les compteurs à zéro. Une limitation nginx (`limit_req`) peut être ajoutée en complément. Les sessions, elles, survivent au redémarrage.
 - Les contenus liables (études de cas, expériences…) sont lus au démarrage du service : le redémarrer après un `git pull` qui en ajoute.
 - Les images de couverture sont stockées telles quelles (PNG, JPEG ou WebP vérifiés par leur signature, 3 Mo au plus), sans redimensionnement : un outil natif comme sharp demanderait des scripts d'installation, bloqués par `ignore-scripts`. Envoyer des images déjà optimisées, idéalement 1200 × 630 en WebP.
 - L'admin locale (`npm run dev`, `/admin/blog`) reste disponible pour le développement, mais la référence est désormais l'admin en ligne. Les articles du dépôt (`content/blog/*.md`) ne sont plus lus en production, où le build utilise `BLOG_DIR`.

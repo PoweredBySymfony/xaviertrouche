@@ -114,8 +114,9 @@ export function recoveryCodesPage({ session, codes }) {
     <p><a class="button" href="/admin/">J'ai noté mes codes : continuer</a></p>` });
 }
 
-export function dashboardPage({ session, posts, releases, notice, error }) {
+export function dashboardPage({ session, posts, releases, problems = [], notice, error }) {
   return page({ title: 'Articles', session, notice, error, body: html`
+    ${problems.length ? html`<section class="error" role="alert"><strong>Installation incomplète : une publication échouerait.</strong><ul>${problems.map(problem => html`<li>${problem}</li>`)}</ul><p>Corriger sur le serveur (voir « Droits » dans docs/admin-en-ligne.md), puis vérifier avec <code>sudo -u xt-blog node server/admin/cli.mjs check</code>.</p></section>` : ''}
     <h1>Articles</h1>
     <p><a class="button" href="/admin/posts/new">Nouvel article</a></p>
     ${posts.length ? html`<table>

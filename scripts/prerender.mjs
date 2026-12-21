@@ -44,8 +44,16 @@ try {
   }
   // Les fichiers partagés affectent toutes les pages. Une modification non commitée
   // correspond à la date du build ; sinon on conserve la date du dernier commit.
-  const dirty = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
-  const lastmod = dirty ? new Date().toISOString().slice(0, 10) : execFileSync('git', ['log', '-1', '--format=%cs', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs'], { encoding: 'utf8' }).trim();
+  // Si Git est inutilisable (dépôt d'un autre utilisateur…), la date du jour sert de repli : une
+  // publication ne doit pas échouer pour une date de dernière modification.
+  let lastmod = new Date().toISOString().slice(0, 10);
+  try {
+    const git = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const dirty = git(['status', '--porcelain', '--untracked-files=normal', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs']);
+    if (!dirty) lastmod = git(['log', '-1', '--format=%cs', '--', 'src', 'content/blog', 'index.html', 'scripts/prerender.mjs']) || lastmod;
+  } catch (error) {
+    console.warn(`Git indisponible (${String(error.stderr ?? error.message).trim().split('\n')[0]}) : lastmod = date du jour.`);
+  }
   const entries = pages.map(page => `  <url><loc>${escape(siteUrl + page.path)}</loc><lastmod>${page.lastmod ?? lastmod}</lastmod></url>`).join('\n');
   await writeFile(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`);
   if (blogPosts.length) {

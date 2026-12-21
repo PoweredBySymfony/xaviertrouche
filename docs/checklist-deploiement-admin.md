@@ -36,7 +36,10 @@ Ces commandes sont lancées par **Xavier**, ou par un agent avec son accord expl
    curl -s https://www.googleapis.com/oauth2/v3/certs | head -c 80
    curl -sI https://api.resend.com | head -1
    ```
-3. [ ] Créer l'utilisateur `xt-blog` et le dossier de données, puis donner `/var/www/xaviertrouche` à `xt-blog`.
+3. [ ] Créer l'utilisateur `xt-blog` et le dossier de données, puis donner `/var/www/xaviertrouche` à `xt-blog`. Ensuite, toute commande dans ces dossiers se lance avec `sudo -u xt-blog`, jamais en root :
+   - **ne jamais créer à la main** `audit.log`, `state.json` ou `sessions.json` : le service les crée lui-même en 600 ;
+   - le cache de Vite est dans `releases/.cache/vite` et la configuration de Vite n'écrit plus dans `node_modules/.vite-temp` : aucun droit spécial n'est nécessaire sur `node_modules` ;
+   - le détail est dans la section « Droits » de `admin-en-ligne.md`.
 4. [ ] Récupérer le code fusionné :
    ```sh
    sudo -u xt-blog git pull --ff-only
@@ -76,6 +79,7 @@ Ces commandes sont lancées par **Xavier**, ou par un agent avec son accord expl
     cd /var/www/xaviertrouche && sudo -u xt-blog npm run deploy
     ```
     Attendu : `En ligne : <id>`, ainsi que `releases/<id>/` et le lien `current` créés. Comme aucun article n'est encore publié, le site est identique à l'actuel.
+11 bis. [ ] Vérifier l'installation : `sudo -u xt-blog npm run admin:check` doit afficher « Installation prête ». Sinon, corriger chaque ligne `✗` (chemin et cause indiqués) avant d'aller plus loin.
 12. [ ] Installer les unités systemd et lancer le service et le timer de sauvegarde :
     ```sh
     systemctl daemon-reload
@@ -87,6 +91,8 @@ Ces commandes sont lancées par **Xavier**, ou par un agent avec son accord expl
     curl -sI http://127.0.0.1:8787/admin/ | head -1
     ```
     Le journal doit afficher le démarrage avec une adresse autorisée, et `curl` doit répondre 200.
+
+Sur le tableau de bord de l'admin, aucun encadré rouge « Installation incomplète » ne doit apparaître.
 
 ## Phase 4 — Bascule nginx
 
@@ -166,7 +172,12 @@ But : valider l'ID et le code secret du client, l'écran de consentement et la c
    ADMIN_PUBLIC_ORIGIN=http://localhost:8787 ADMIN_COOKIE_SECURE=0 ADMIN_TRUST_PROXY=0 \
    ADMIN_ALLOWED_EMAILS=xtrouche@gmail.com ADMIN_ENCRYPTION_KEY=$(node server/admin/cli.mjs generate-key) \
    ADMIN_DATA_DIR=/tmp/xt-admin-essai/data ADMIN_RELEASES_DIR=/tmp/xt-admin-essai/releases ADMIN_CURRENT_LINK=/tmp/xt-admin-essai/current \
-   node --env-file=.env.local server/admin/main.mjs
+   ADMIN_ALLOW_ROOT=1 node --env-file=.env.local server/admin/main.mjs
+   ```
+
+   `ADMIN_ALLOW_ROOT=1` n'est utile que si le poste de développement est utilisé en root, et seulement pour cet essai dans `/tmp`. Ne jamais le mettre sur le serveur.
+
+   ```sh
    ```
 4. Ouvrir `http://localhost:8787/admin/` et dérouler le parcours :
    - connexion Google ;
@@ -174,3 +185,25 @@ But : valider l'ID et le code secret du client, l'écran de consentement et la c
    - activation du code par e-mail et réception sur `xtrouche@gmail.com` ;
    - publication d'un brouillon de test. La version est construite dans `/tmp`, la production n'est pas touchée.
 5. Arrêter le service, supprimer `/tmp/xt-admin-essai` et l'entrée Authenticator « essai ». **Muse** retire l'URI `localhost` du client OAuth.
+
+## Annexe B — Correctif du 21 décembre 2026 (session expirée, erreur interne à la publication)
+
+À appliquer sur le serveur **après le feu vert de Xavier** et la fusion de la branche `fix/admin-session-publication` dans `main`.
+
+1. [ ] Diagnostic en lecture seule (pour le rapport) :
+   ```sh
+   journalctl -u xaviertrouche-admin -n 100 --no-pager
+   ls -ld /var/www/xaviertrouche/releases /var/www/xaviertrouche/current /var/lib/xaviertrouche-blog /var/www/xaviertrouche/node_modules/.vite /var/www/xaviertrouche/node_modules/.vite-temp
+   ls -l /var/lib/xaviertrouche-blog/
+   ```
+2. [ ] Mettre à jour le code :
+   ```sh
+   cd /var/www/xaviertrouche
+   sudo -u xt-blog git pull --ff-only
+   sudo -u xt-blog npm ci
+   ```
+3. [ ] Remettre les droits d'aplomb (commande de la section « Droits » de `admin-en-ligne.md`), puis lancer `sudo -u xt-blog npm run admin:check`. Il doit afficher « Installation prête ».
+4. [ ] Reconstruire avec le nouveau code : `sudo -u xt-blog npm run deploy`.
+5. [ ] Redémarrer le service : `sudo systemctl restart xaviertrouche-admin`. C'est la dernière fois que ce redémarrage déconnecte : les sessions sont désormais conservées.
+6. [ ] **Xavier** se reconnecte, vérifie qu'aucun encadré rouge n'apparaît sur le tableau de bord, puis publie le brouillon `simgame-p1-cadrer-avant-de-coder` avec un code du moment.
+7. [ ] Vérifier `/blog/`, l'article, `/blog/feed.xml`, et les liens retour sur `/realisation/simulation-pmo` et `/experience/simgame-g4`.
