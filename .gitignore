@@ -37,3 +37,7 @@ content/blog/drafts/*
 # Admin en ligne : versions construites du site et lien vers la version en ligne (serveur uniquement).
 /releases/
 /current
+
+# Secrets locaux (ex. .env.local) : jamais commités. *.local les couvre déjà, règles explicites en plus.
+.env
+.env.*
