@@ -32,6 +32,7 @@ export const BlogPostPage = () => {
             <h1 className="text-3xl sm:text-4xl mt-4">{post.title}</h1>
             <p className="mt-4 text-sm text-muted-foreground">Par <Link to="/" rel="author" className="font-semibold text-foreground hover:text-primary">{profile.name}</Link>, chef de projet IT au profil technique</p>
           </header>
+          {post.cover && <img src={post.cover} alt="" width={1200} height={630} className="mb-8 w-full h-auto rounded-[2rem] object-cover aspect-[1200/630]" />}
           <div className="card-soft p-6 sm:p-8 prose prose-slate dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: post.html }} />
           <nav aria-label="Contenus liés" className="card-soft p-6 sm:p-8 mt-6">
             <h2 className="text-xl mb-4">En lien avec cet article</h2>

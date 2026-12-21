@@ -1,0 +1,12 @@
+# Sauvegarde quotidienne des articles et de l'état de l'admin : /etc/systemd/system/xaviertrouche-admin-backup.service
+[Unit]
+Description=Sauvegarde du blog xaviertrouche.fr
+
+[Service]
+Type=oneshot
+User=xt-blog
+Group=xt-blog
+WorkingDirectory=/var/www/xaviertrouche
+EnvironmentFile=/etc/xaviertrouche-admin.env
+ExecStart=/usr/bin/node server/admin/cli.mjs backup
+UMask=0077

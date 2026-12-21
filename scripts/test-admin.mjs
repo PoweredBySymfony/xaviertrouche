@@ -1,0 +1,379 @@
+// Tests de bout en bout de l'admin en ligne (npm run test:admin) : faux Google (clés, jeton
+// d'identité signé), faux Resend, horloge contrôlée pour les codes Authenticator, et vraies
+// mises en ligne (build + tests + bascule) dans un dossier temporaire. Rien n'est envoyé dehors.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { access, mkdtemp, readdir, readFile, readlink, rm, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { loadConfig } from '../server/admin/config.mjs';
+import { createContext, loadFormat } from '../server/admin/context.mjs';
+import { backup, restore } from '../server/admin/cli.mjs';
+import { base32Encode, decrypt, encrypt, totpAt, totpCounter, verifyTotp, hashCode, checkCode, TOTP_STEP } from '../server/admin/security.mjs';
+import { createSessions, SESSION_IDLE_MS } from '../server/admin/sessions.mjs';
+
+// ---------- Primitives ----------
+// RFC 6238, annexe B (SHA-1) : T=59 s -> 94287082, soit 287082 sur 6 chiffres.
+const rfcSecret = base32Encode(Buffer.from('12345678901234567890'));
+assert.equal(totpAt(rfcSecret, Math.floor(59 / 30)), '287082');
+assert.equal(totpAt(rfcSecret, Math.floor(1111111109 / 30)), '081804');
+assert.equal(verifyTotp(rfcSecret, '287082', { now: 59_000 }), 1);
+assert.equal(verifyTotp(rfcSecret, '287082', { now: 59_000, lastCounter: 1 }), null, 'Rejeu refusé');
+assert.equal(verifyTotp(rfcSecret, '287082', { now: 59_000 + 3 * TOTP_STEP * 1000 }), null, 'Code expiré refusé');
+const key = Buffer.alloc(32, 7);
+assert.equal(decrypt(key, encrypt(key, 'secret')), 'secret');
+assert.throws(() => decrypt(Buffer.alloc(32, 8), encrypt(key, 'secret')), 'Mauvaise clé refusée');
+assert.ok(checkCode('abcd-efgh-jk', hashCode('ABCD-EFGH-JK')) && !checkCode('ABCD-EFGH-JX', hashCode('ABCD-EFGH-JK')));
+{
+  let t = 0;
+  const sessions = createSessions({ now: () => t });
+  const { token } = sessions.create({ email: 'a', stage: 'full' });
+  t += SESSION_IDLE_MS + 1;
+  assert.equal(sessions.get(token), null, 'Session expirée après inactivité');
+}
+
+// ---------- Environnement ----------
+const root = await mkdtemp(path.join(tmpdir(), 'admin-e2e-'));
+const servers = [];
+const listen = handler => new Promise(resolve => { const server = createServer(handler); servers.push(server); server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`)); });
+const readJson = async request => { const chunks = []; for await (const chunk of request) chunks.push(chunk); return Buffer.concat(chunks).toString('utf8'); };
+
+try {
+  // Faux Google : clés publiques et échange code -> jeton d'identité signé.
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const otherKeys = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test', alg: 'RS256', use: 'sig' };
+  const codes = new Map();
+  const google = await listen(async (request, response) => {
+    if (request.url === '/certs') return response.end(JSON.stringify({ keys: [jwk] }));
+    if (request.url === '/token' && request.method === 'POST') {
+      const params = new URLSearchParams(await readJson(request));
+      const claims = codes.get(params.get('code'));
+      codes.delete(params.get('code'));
+      if (!claims || !params.get('code_verifier') || params.get('client_secret') !== 'secret-test') { response.statusCode = 400; return response.end('{}'); }
+      const { signWith = privateKey, expiresIn = '5m', ...payload } = claims;
+      const idToken = await new SignJWT(payload).setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuedAt().setExpirationTime(expiresIn).sign(signWith);
+      response.setHeader('Content-Type', 'application/json');
+      return response.end(JSON.stringify({ id_token: idToken }));
+    }
+    response.statusCode = 404; response.end();
+  });
+  // Faux Resend : mémorise les e-mails.
+  const mails = [];
+  const resend = await listen(async (request, response) => {
+    mails.push({ authorization: request.headers.authorization, ...JSON.parse(await readJson(request)) });
+    response.setHeader('Content-Type', 'application/json');
+    response.end('{"id":"test"}');
+  });
+
+  let handler;
+  const admin = await listen((request, response) => handler(request, response));
+  const config = loadConfig({
+    ADMIN_PUBLIC_ORIGIN: admin, ADMIN_COOKIE_SECURE: '0', ADMIN_TRUST_PROXY: '0',
+    ADMIN_ALLOWED_EMAILS: 'Xavier@Example.org', ADMIN_SITE_DIR: process.cwd(), ADMIN_DATA_DIR: path.join(root, 'data'),
+    ADMIN_RELEASES_DIR: path.join(root, 'releases'), ADMIN_CURRENT_LINK: path.join(root, 'current'),
+    GOOGLE_CLIENT_ID: 'client-test', GOOGLE_CLIENT_SECRET: 'secret-test', GOOGLE_AUTH_URL: `${google}/auth`, GOOGLE_TOKEN_URL: `${google}/token`,
+    GOOGLE_JWKS_URL: `${google}/certs`, GOOGLE_ISSUERS: 'https://accounts.google.com',
+    ADMIN_ENCRYPTION_KEY: Buffer.alloc(32, 3).toString('base64'),
+    RESEND_API_KEY: 're_test', RESEND_API_URL: `${resend}/emails`,
+  });
+  let now = Date.now();
+  const clock = () => now;
+  const tick = () => { now += TOTP_STEP * 1000; };
+  const context = await createContext(config, { format: await loadFormat(process.cwd()), clock });
+  handler = context.handler;
+
+  // Client HTTP avec cookies, sans suivi automatique des redirections.
+  const client = () => {
+    const jar = new Map();
+    const request = async (pathname, { method = 'GET', form, multipart, headers = {} } = {}) => {
+      // Comme un navigateur : en-tête Origin sur les envois de formulaires (sauf si le test le remplace).
+      const init = { method, redirect: 'manual', headers: { ...(method === 'POST' ? { origin: admin } : {}), ...headers, cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; ') } };
+      if (form) { init.body = new URLSearchParams(form); init.headers['content-type'] = 'application/x-www-form-urlencoded'; }
+      if (multipart) init.body = multipart;
+      const response = await fetch(pathname.startsWith('http') ? pathname : admin + pathname, init);
+      for (const line of response.headers.getSetCookie()) {
+        const [pair, ...attributes] = line.split(';');
+        const [name, value] = pair.split('=');
+        if (attributes.some(item => item.trim() === 'Max-Age=0')) jar.delete(name); else jar.set(name, value);
+      }
+      const text = await response.text();
+      return { status: response.status, headers: response.headers, text, location: response.headers.get('location') };
+    };
+    return { request, jar };
+  };
+  const csrfOf = text => text.match(/name="_csrf" value="([^"]+)"/)?.[1];
+  const baseClaims = { iss: 'https://accounts.google.com', aud: 'client-test', sub: 'google-sub-1', email: 'xavier@example.org', email_verified: true };
+
+  /** Connexion Google simulée ; `claims` modifie le jeton renvoyé. */
+  async function googleLogin(browser, claims = {}, { tamperState = false } = {}) {
+    const start = await browser.request('/admin/auth/google');
+    assert.equal(start.status, 302);
+    const target = new URL(start.location);
+    assert.equal(target.origin + target.pathname, `${google}/auth`);
+    assert.equal(target.searchParams.get('code_challenge_method'), 'S256');
+    assert.equal(target.searchParams.get('redirect_uri'), `${admin}/admin/auth/google/callback`);
+    const code = `code-${Math.random()}`;
+    codes.set(code, { ...baseClaims, nonce: target.searchParams.get('nonce'), ...claims });
+    const state = tamperState ? 'autre' : target.searchParams.get('state');
+    return browser.request(`/admin/auth/google/callback?code=${code}&state=${state}`);
+  }
+  const auditEvents = async () => (await context.audit.tail(1000)).map(entry => entry.event);
+
+  // ---------- Connexion refusée ----------
+  for (const [label, claims, options] of [
+    ['adresse non autorisée', { email: 'intrus@gmail.com', sub: 'intrus' }],
+    ['e-mail non vérifié', { email_verified: false }],
+    ['audience d\'un autre site', { aud: 'autre-client' }],
+    ['émetteur inconnu', { iss: 'https://evil.example' }],
+    ['jeton expiré', { expiresIn: '-10m' }],
+    ['signature inconnue', { signWith: otherKeys.privateKey }],
+    ['nonce rejoué', { nonce: 'autre' }],
+    ['state falsifié', {}, { tamperState: true }],
+  ]) {
+    const browser = client();
+    const response = await googleLogin(browser, claims, options);
+    assert.equal(response.status, 403, `Refus attendu : ${label}`);
+    assert.ok(!browser.jar.has('xt_admin'), `Aucune session : ${label}`);
+    assert.doesNotMatch(response.text, /intrus|xavier@example/, 'Aucune information divulguée');
+    assert.equal((await browser.request('/admin/')).text.includes('Se connecter avec Google'), true);
+  }
+  assert.ok((await auditEvents()).filter(event => event === 'connexion_refusee').length >= 8, 'Refus journalisés');
+
+  // ---------- Premier accès : enrôlement Authenticator ----------
+  const xavier = client();
+  let response = await googleLogin(xavier);
+  assert.equal(response.status, 200);
+  assert.match(response.text, /http-equiv="refresh" content="0;url=\/admin\/2fa"/);
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+  assert.match(response.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/);
+  assert.equal((await xavier.request('/admin/')).location, '/admin/2fa', 'Pas d\'accès sans 2FA');
+  assert.equal((await xavier.request('/admin/2fa')).location, '/admin/2fa/enroll', 'Enrôlement obligatoire');
+  response = await xavier.request('/admin/2fa/enroll');
+  assert.match(response.text, /<svg/, 'QR code affiché');
+  const secret = response.text.match(/<code class="secret">([A-Z2-7 ]+)<\/code>/)[1].replace(/ /g, '');
+  let csrf = csrfOf(response.text);
+  response = await xavier.request('/admin/2fa/enroll', { method: 'POST', form: { _csrf: csrf, code: '000000' === totpAt(secret, totpCounter(now)) ? '111111' : '000000' } });
+  assert.equal(response.status, 401, 'Premier code faux refusé');
+  response = await xavier.request('/admin/2fa/enroll', { method: 'POST', form: { _csrf: csrf, code: totpAt(secret, totpCounter(now)) } });
+  assert.equal(response.status, 200);
+  const recoveryCodes = [...response.text.matchAll(/<li><code>([A-Z0-9-]{12})<\/code><\/li>/g)].map(match => match[1]);
+  assert.equal(recoveryCodes.length, 10, '10 codes de récupération affichés une fois');
+  const stateFile = await readFile(config.stateFile, 'utf8');
+  assert.ok(!stateFile.includes(secret) && !recoveryCodes.some(code => stateFile.includes(code)), 'Secret chiffré et codes hachés sur disque');
+  assert.equal(((await import('node:fs')).statSync(config.stateFile).mode & 0o777), 0o600, 'state.json en 600');
+  response = await xavier.request('/admin/');
+  assert.equal(response.status, 200);
+  assert.match(response.text, /Aucun article/);
+  csrf = csrfOf(response.text);
+  const code = () => { tick(); return totpAt(secret, totpCounter(now)); };
+
+  // ---------- CSRF et origine ----------
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { slug: 'x' } })).status, 403, 'Sans jeton CSRF : refus');
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { origin: 'https://evil.example' } })).status, 403, 'Autre origine : refus');
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', form: { _csrf: csrf, slug: 'x' }, headers: { origin: 'null' } })).status, 403, 'Origin null refusée');
+  // Politique de référent compatible avec le contrôle d'origine (no-referrer ferait envoyer « Origin: null »).
+  assert.equal(response.headers.get('referrer-policy'), 'same-origin');
+
+  // ---------- Reconnexion : code Authenticator ----------
+  await xavier.request('/admin/logout', { method: 'POST', form: { _csrf: csrf } });
+  assert.match((await xavier.request('/admin/')).text, /Se connecter avec Google/);
+  await googleLogin(xavier);
+  response = await xavier.request('/admin/2fa');
+  assert.match(response.text, /Double authentification/);
+  csrf = csrfOf(response.text);
+  const expired = totpAt(secret, totpCounter(now) - 3);
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: expired } })).status, 401, 'Code expiré refusé');
+  const enrollmentCode = totpAt(secret, totpCounter(now));
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: enrollmentCode } })).status, 401, 'Code déjà utilisé refusé');
+  response = await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/');
+  response = await xavier.request('/admin/');
+  csrf = csrfOf(response.text);
+
+  // ---------- Brouillons ----------
+  const today = new Date().toISOString().slice(0, 10);
+  const description = "Retour d'expérience de Xavier Trouche sur le pilotage d'un référentiel produits chez Nocika : cadrage, API, priorisation et suivi des livraisons.";
+  assert.ok(description.length >= 140 && description.length <= 160);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  const postForm = (fields, cover) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) for (const item of [].concat(value)) form.append(name, item);
+    if (cover) form.append('cover_file', new Blob([cover], { type: 'image/png' }), 'couverture.png');
+    return form;
+  };
+  const article = { _csrf: csrf, slug: 'piloter-un-pim', title: 'Piloter un référentiel produits', description, date: today, related: ['realisation:pim-produits', 'experience:nocika'], body: "Introduction.\n\n## Contexte\n\n[À COMPLÉTER avec les chiffres]" };
+  response = await xavier.request('/admin/posts', { method: 'POST', multipart: postForm({ ...article, related: [] }) });
+  assert.equal(response.status, 422, 'Liaison obligatoire');
+  assert.match(response.text, /rattacher/);
+  response = await xavier.request('/admin/posts', { method: 'POST', multipart: postForm(article, png) });
+  assert.equal(response.location, '/admin/posts/piloter-un-pim?ok=cree');
+  assert.equal((await xavier.request('/admin/posts', { method: 'POST', multipart: postForm({ ...article, _csrf: csrf, slug: '../evasion' }) })).status, 400);
+  response = await xavier.request('/admin/posts/piloter-un-pim');
+  const coverPath = response.text.match(/name="cover" value="(\/blog\/img\/[^"]+)"/)[1];
+  assert.match(coverPath, /^\/blog\/img\/piloter-un-pim-[a-z0-9]+\.png$/);
+  assert.equal((await xavier.request(`/admin/media/${coverPath.split('/').pop()}`)).status, 200, 'Aperçu de la couverture');
+  assert.equal((await client().request(`/admin/media/${coverPath.split('/').pop()}`)).location, '/admin/?ok=expire', 'Images de brouillon non publiques');
+  // Second brouillon, jamais publié : ne doit apparaître nulle part sur le site.
+  await xavier.request('/admin/posts', { method: 'POST', multipart: postForm({ ...article, slug: 'brouillon-secret', title: 'Sujet confidentiel en préparation', body: 'Texte confidentiel ZQX-SECRET.' }) });
+
+  // ---------- Publication ----------
+  response = await xavier.request('/admin/posts/piloter-un-pim/publish', { method: 'POST', form: { _csrf: csrf, code: '123456' } });
+  assert.equal(response.status, 401, 'Publication sans code valide refusée');
+  response = await xavier.request('/admin/posts/piloter-un-pim/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.status, 422, 'Repère de brouillon : publication refusée');
+  assert.match(response.text, /Repère de brouillon/);
+  await assert.rejects(access(config.currentLink), 'Aucune mise en ligne');
+  const final = { ...article, body: "Introduction.\n\n## Contexte\n\nLe référentiel diffuse les fiches produits par [API](/realisation/pim-produits).", cover: coverPath };
+  await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm(final) });
+  // Build en échec (couverture manquante) : rien ne change, l'article reste en brouillon.
+  await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm({ ...final, cover: '/blog/img/absente-0.png' }) });
+  response = await xavier.request('/admin/posts/piloter-un-pim/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.status, 409);
+  assert.match(response.text, /Couverture introuvable/);
+  assert.equal((await context.store.get('piloter-un-pim')).status, 'brouillon', 'Build en échec : brouillon restauré');
+  await assert.rejects(access(config.currentLink));
+  await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm(final) });
+  response = await xavier.request('/admin/posts/piloter-un-pim/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/posts/piloter-un-pim?ok=publie', response.text.match(/role="alert">([\s\S]*?)<\/p>/)?.[1]);
+  const live = config.currentLink;
+  const firstRelease = path.basename(await readlink(live));
+  const postHtml = await readFile(path.join(live, 'blog/piloter-un-pim/index.html'), 'utf8');
+  assert.match(postHtml, /<h1[^>]*>Piloter un référentiel produits<\/h1>/);
+  assert.match(postHtml, /"@type":"BlogPosting"/);
+  assert.match(postHtml, new RegExp(`<meta property="og:image" content="https://xaviertrouche.fr${coverPath}"`));
+  await access(path.join(live, coverPath));
+  assert.match(await readFile(path.join(live, 'blog/index.html'), 'utf8'), /Piloter un référentiel produits/, '/blog/ présent');
+  assert.match(await readFile(path.join(live, 'blog/feed.xml'), 'utf8'), /\/blog\/piloter-un-pim\//, 'RSS à jour');
+  assert.match(await readFile(path.join(live, 'sitemap.xml'), 'utf8'), /\/blog\/piloter-un-pim\/<\/loc>/, 'Sitemap à jour');
+  assert.match(await readFile(path.join(live, 'experience/nocika/index.html'), 'utf8'), /Article sur ce sujet[\s\S]*\/blog\/piloter-un-pim\//, 'Lien retour sur la page liée');
+  for (const name of await readdir(live, { recursive: true })) {
+    if (!/\.(?:html|js|xml|json|txt)$/.test(name)) continue;
+    const content = await readFile(path.join(live, name), 'utf8');
+    assert.ok(!content.includes('brouillon-secret') && !content.includes('ZQX-SECRET'), `Brouillon visible dans ${name}`);
+  }
+  assert.match((await readFile(path.join(live, 'robots.txt'), 'utf8')), /Disallow: \/admin\//);
+  assert.ok((await auditEvents()).includes('article_publie') && (await auditEvents()).includes('mise_en_ligne'), 'Publication journalisée');
+
+  // Modification d'un article publié : la version en ligne ne change pas avant republication.
+  await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm({ ...final, title: 'Titre en cours de révision' }) });
+  assert.equal((await context.store.get('piloter-un-pim')).status, 'modifie');
+  assert.equal(path.basename(await readlink(live)), firstRelease);
+  assert.doesNotMatch(await readFile(path.join(live, 'blog/piloter-un-pim/index.html'), 'utf8'), /Titre en cours de révision/);
+
+  // ---------- Dépublication, retour arrière ----------
+  response = await xavier.request('/admin/posts/piloter-un-pim/unpublish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/posts/piloter-un-pim?ok=depublie');
+  assert.notEqual(path.basename(await readlink(live)), firstRelease);
+  await assert.rejects(access(path.join(live, 'blog/index.html')), '/blog/ absent sans article publié');
+  await assert.rejects(access(path.join(live, 'blog/feed.xml')));
+  assert.doesNotMatch(await readFile(path.join(live, 'sitemap.xml'), 'utf8'), /\/blog\//);
+  assert.doesNotMatch(await readFile(path.join(live, 'experience/nocika/index.html'), 'utf8'), /Article sur ce sujet/);
+  const draft = await context.store.get('piloter-un-pim');
+  assert.equal(draft.status, 'brouillon');
+  assert.equal(draft.current.fields.title, 'Titre en cours de révision', 'Les modifications en cours sont conservées');
+  response = await xavier.request('/admin/releases/rollback', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/?ok=retour');
+  assert.equal(path.basename(await readlink(live)), firstRelease, 'Retour à la version précédente');
+
+  // ---------- Suppression d'un article publié ----------
+  await xavier.request('/admin/posts/piloter-un-pim', { method: 'POST', multipart: postForm(final) });
+  await xavier.request('/admin/posts/piloter-un-pim/publish', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  await access(path.join(live, 'blog/piloter-un-pim/index.html'));
+  response = await xavier.request('/admin/posts/piloter-un-pim/delete', { method: 'POST', form: { _csrf: csrf, confirm: 'autre', code: code() } });
+  assert.equal(response.status, 422, 'Confirmation obligatoire');
+  response = await xavier.request('/admin/posts/piloter-un-pim/delete', { method: 'POST', form: { _csrf: csrf, confirm: 'piloter-un-pim', code: code() } });
+  assert.equal(response.location, '/admin/?ok=supprime');
+  await assert.rejects(access(path.join(live, 'blog/piloter-un-pim/index.html')), 'Article supprimé retiré du site');
+  assert.equal((await xavier.request('/admin/posts/piloter-un-pim')).status, 404);
+  const releases = await context.publisher.list();
+  assert.ok(releases.length <= config.keepReleases, 'Anciennes versions purgées');
+
+  // ---------- Sauvegarde et restauration ----------
+  const archive = await backup(config);
+  await rm(path.join(config.postsDir, 'drafts', 'brouillon-secret.md'));
+  await assert.rejects(access(path.join(config.postsDir, 'drafts', 'brouillon-secret.md')));
+  await restore(config, archive);
+  assert.match(await readFile(path.join(config.postsDir, 'drafts', 'brouillon-secret.md'), 'utf8'), /ZQX-SECRET/, 'Brouillon restauré');
+  assert.ok((await readFile(config.stateFile, 'utf8')).includes('"totp"'), 'État restauré');
+  const evil = path.join(root, 'evil.tar.gz');
+  await mkdir(path.join(root, 'evil'), { recursive: true });
+  await writeFile(path.join(root, 'evil', 'x'), 'x');
+  (await import('node:child_process')).execFileSync('tar', ['-czf', evil, '-C', root, '--transform=s,^,../,', 'evil/x'], { stdio: 'ignore' });
+  await assert.rejects(restore(config, evil), /hors du dossier/, 'Archive malveillante refusée');
+
+  // ---------- Code de secours par e-mail ----------
+  response = await xavier.request('/admin/securite');
+  assert.match(response.text, /Désactivé/);
+  response = await xavier.request('/admin/settings/email-backup', { method: 'POST', form: { _csrf: csrf, enabled: '1', code: code() } });
+  assert.equal(response.location, '/admin/securite?ok=email-active');
+  await xavier.request('/admin/logout', { method: 'POST', form: { _csrf: csrf } });
+  await googleLogin(xavier);
+  response = await xavier.request('/admin/2fa');
+  assert.match(response.text, /Recevoir un code par e-mail/);
+  csrf = csrfOf(response.text);
+  assert.equal((await xavier.request('/admin/2fa/email', { method: 'POST', form: { _csrf: csrf } })).location, '/admin/2fa?ok=email-envoye');
+  assert.equal(mails.length, 1);
+  assert.deepEqual(mails[0].to, ['xavier@example.org'], "Envoi uniquement à l'adresse autorisée");
+  assert.equal(mails[0].authorization, 'Bearer re_test');
+  assert.equal(mails[0].from, 'Admin xaviertrouche.fr <onboarding@resend.dev>', 'Expéditeur de test Resend par défaut');
+  const emailCode = mails[0].text.match(/\b(\d{8})\b/)[1];
+  assert.ok((await auditEvents()).includes('code_email_envoye'));
+  response = await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: emailCode } });
+  assert.equal(response.location, '/admin/', 'Connexion avec le code e-mail');
+  response = await xavier.request('/admin/');
+  csrf = csrfOf(response.text);
+  response = await xavier.request('/admin/settings/email-backup', { method: 'POST', form: { _csrf: csrf, enabled: '0', code: code() } });
+  assert.equal(response.location, '/admin/securite?ok=email-desactive');
+
+  // ---------- Code de récupération (usage unique) ----------
+  await xavier.request('/admin/logout', { method: 'POST', form: { _csrf: csrf } });
+  await googleLogin(xavier);
+  response = await xavier.request('/admin/2fa');
+  assert.doesNotMatch(response.text, /Recevoir un code par e-mail/, 'Code e-mail désactivé');
+  csrf = csrfOf(response.text);
+  assert.equal((await xavier.request('/admin/2fa/email', { method: 'POST', form: { _csrf: csrf } })).status, 403);
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: recoveryCodes[0].toLowerCase() } })).location, '/admin/');
+  await xavier.request('/admin/logout', { method: 'POST', form: { _csrf: csrfOf((await xavier.request('/admin/')).text) } });
+  await googleLogin(xavier);
+  csrf = csrfOf((await xavier.request('/admin/2fa')).text);
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: recoveryCodes[0] } })).status, 401, 'Code de récupération déjà utilisé');
+
+  // ---------- Blocage après 5 codes faux ----------
+  for (let attempt = 1; attempt < 5; attempt++) assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: '000001' } })).status, 401);
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: code() } })).status, 429, 'Compte bloqué : même un bon code est refusé');
+  assert.ok((await auditEvents()).includes('code_bloque'));
+  context.limiter.reset('code:acct:xavier@example.org');
+  context.limiter.reset('code:ip:127.0.0.1');
+  assert.equal((await xavier.request('/admin/2fa', { method: 'POST', form: { _csrf: csrf, code: code() } })).location, '/admin/');
+  csrf = csrfOf((await xavier.request('/admin/')).text);
+
+  // ---------- Réenrôlement puis désactivation ----------
+  response = await xavier.request('/admin/2fa/reenroll', { method: 'POST', form: { _csrf: csrf, code: code() } });
+  assert.equal(response.location, '/admin/2fa/enroll');
+  response = await xavier.request('/admin/2fa/enroll');
+  const secret2 = response.text.match(/<code class="secret">([A-Z2-7 ]+)<\/code>/)[1].replace(/ /g, '');
+  assert.notEqual(secret2, secret);
+  response = await xavier.request('/admin/2fa/enroll', { method: 'POST', form: { _csrf: csrfOf(response.text), code: totpAt(secret2, totpCounter(now)) } });
+  const newCodes = [...response.text.matchAll(/<li><code>([A-Z0-9-]{12})<\/code><\/li>/g)].map(match => match[1]);
+  assert.equal(newCodes.length, 10);
+  csrf = csrfOf((await xavier.request('/admin/')).text);
+  tick();
+  assert.equal((await xavier.request('/admin/2fa/disable', { method: 'POST', form: { _csrf: csrf, code: totpAt(secret, totpCounter(now)) } })).status, 401, 'Ancien téléphone refusé après réenrôlement');
+  tick();
+  response = await xavier.request('/admin/2fa/disable', { method: 'POST', form: { _csrf: csrf, code: totpAt(secret2, totpCounter(now)) } });
+  assert.equal(response.location, '/admin/?ok=2fa-desactivee');
+  assert.match((await xavier.request('/admin/')).text, /Se connecter avec Google/, 'Sessions fermées');
+  await googleLogin(xavier);
+  assert.equal((await xavier.request('/admin/2fa')).location, '/admin/2fa/enroll', 'Nouvel enrôlement obligatoire');
+
+  // Changement de compte Google derrière la même adresse : refusé.
+  assert.equal((await googleLogin(client(), { sub: 'autre-sub' })).status, 403, 'Identifiant Google stable vérifié');
+
+  console.log('Admin en ligne vérifiée : connexion Google, 2FA, CSRF, brouillons, publication, dépublication, retour arrière, suppression, sauvegarde, e-mail de secours.');
+} finally {
+  for (const server of servers) server.close();
+  await rm(root, { recursive: true, force: true });
+}

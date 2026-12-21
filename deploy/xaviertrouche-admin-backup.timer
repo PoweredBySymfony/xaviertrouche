@@ -1,0 +1,11 @@
+# /etc/systemd/system/xaviertrouche-admin-backup.timer — chaque nuit, 30 archives gardées.
+[Unit]
+Description=Sauvegarde quotidienne du blog xaviertrouche.fr
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

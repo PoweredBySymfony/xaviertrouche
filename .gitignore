@@ -33,3 +33,11 @@ vity-parcel-captures/
 # Brouillons du blog : personnels, jamais commités (dépôt public). Seul le dossier est suivi.
 content/blog/drafts/*
 !content/blog/drafts/.gitkeep
+
+# Admin en ligne : versions construites du site et lien vers la version en ligne (serveur uniquement).
+/releases/
+/current
+
+# Secrets locaux (ex. .env.local) : jamais commités. *.local les couvre déjà, règles explicites en plus.
+.env
+.env.*

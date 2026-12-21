@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSsrServer } from './vite-ssr.mjs';
 import { createBlogStore, isAllowedRequest } from './blog-admin.mjs';
+import { coverOf, readPublishedSources } from './blog-source.mjs';
 
 const vite = await createSsrServer();
 const dir = await mkdtemp(path.join(tmpdir(), 'blog-'));
@@ -69,7 +70,22 @@ try {
 
   // Le site n'importe que content/blog/*.md : les brouillons n'y figurent pas.
   const blogSource = await readFile('src/data/blog.ts', 'utf8');
-  assert.match(blogSource, /import\.meta\.glob\('\/content\/blog\/\*\.md'/);
+  assert.match(blogSource, /from 'virtual:blog-posts'/);
+  // Module virtuel : seuls les *.md à la racine du dossier, jamais drafts/ ; couvertures des seuls articles publiés.
+  await mkdir(path.join(dir, 'source', 'drafts'), { recursive: true });
+  await writeFile(path.join(dir, 'source', 'publie.md'), '---\ntitle: A\ncover: /blog/img/publie-a1.webp\n---\n');
+  await writeFile(path.join(dir, 'source', 'drafts', 'secret.md'), '---\ntitle: B\n---\n');
+  const sources = readPublishedSources(path.join(dir, 'source'));
+  assert.deepEqual(Object.keys(sources), ['/content/blog/publie.md'], 'Brouillons exclus du module virtuel');
+  assert.equal(coverOf(sources['/content/blog/publie.md']), '/blog/img/publie-a1.webp');
+  assert.deepEqual(readPublishedSources(path.join(dir, 'absent')), {});
+  await rm(path.join(dir, 'source'), { recursive: true });
+  const withCover = parseBlogPost('/content/blog/exemple.md', article.replace('validated:', 'category: Formation\ncover: /blog/img/exemple-1a2b.webp\nvalidated:'));
+  assert.equal(withCover.cover, '/blog/img/exemple-1a2b.webp');
+  assert.equal(format.blogCategory(withCover), 'Formation', 'Catégorie explicite prioritaire');
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('validated:', 'cover: https://evil.example/x.png\nvalidated:')), /couverture/);
+  assert.throws(() => parseBlogPost('/content/blog/exemple.md', article.replace('validated:', 'category: Divers\nvalidated:')), /Catégorie/);
+  assert.match(format.serializeBlogPost({ title: 'T', description: 'D', date: '2027-01-15', related: ['experience:nocika'], category: 'Projet', cover: '/blog/img/t.png' }, 'x'), /category: Projet\ncover: \/blog\/img\/t\.png\n/);
   const { blogPosts } = await vite.ssrLoadModule('/src/data/blog.ts');
   assert.ok(blogPosts.every(item => item.status === 'published' && item.validated), 'Seuls les articles validés sont publiés');
 

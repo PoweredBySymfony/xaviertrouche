@@ -1,0 +1,37 @@
+# Service de l'admin du blog en ligne : /etc/systemd/system/xaviertrouche-admin.service
+# Écoute uniquement 127.0.0.1:8787 ; nginx lui transmet /admin/ (voir nginx-portfolio.conf).
+# Ne rien installer en production sans le feu vert de Xavier (docs/admin-en-ligne.md).
+[Unit]
+Description=Admin du blog xaviertrouche.fr
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=xt-blog
+Group=xt-blog
+WorkingDirectory=/var/www/xaviertrouche
+EnvironmentFile=/etc/xaviertrouche-admin.env
+# Binaire Node 22 réel (« which node ») : s'il est sous /root ou /home (nvm), adapter ce chemin
+# et ProtectHome, ou installer Node 22 pour tout le système.
+ExecStart=/usr/bin/node server/admin/main.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0027
+# Durcissement : le service n'écrit que dans le site (versions, lien current, cache Vite) et ses données.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/www/xaviertrouche /var/lib/xaviertrouche-blog
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target
